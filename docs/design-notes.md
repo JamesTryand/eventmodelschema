@@ -2012,6 +2012,17 @@ judged once (two systems fed from one would otherwise each need a full pass); an
 installation. A sender never needs its receivers, since its own document says what it publishes. Every link into a
 system is checked by that system's judging, so at the same documents the reaches nest: complete passing means full
 passes, and full passing means short passes. A rule that needed more than one link and its ends would belong to the
-longer reaches only, deliberately. A view naming an older release of a system than another view is refused for now;
-ratifying it automatically, with a note to its owner, is the next step.
+longer reaches only, deliberately.
+
+**A stale view is checked against the newer document, and ratified when it holds.** Two views may name one system at
+different documents: two releases, or a release in one and the working copy in the other (a repository's own view
+beside a connecting one, after the repository has moved on). That is not a contradiction; one view is stale. Which is
+older is read from history, not from tag names, which need not compare (`commerce-0.8.0` and `personal-data-0.3.5`
+in one repository): the older is the ancestor. A working copy stands at its checkout's commit, or after it when it
+has changes not committed, and only when it is the very document the installation's map gives for that system, so a
+copy saved beside it is never taken for the newest. A run reads the newest, so the stale view's links are checked
+against the system as it now is: when those judged hold, the check passes and says so, naming the view, so that the
+repository holding it brings it up to date (ratifying never rewrites a view); when one fails, the view contradicts
+the system and is refused. When which is newer cannot be told (diverged histories, a copy, changes on an older
+commit), nothing is guessed: the views are refused.
 

@@ -51,6 +51,14 @@ See `docs/design-notes.md` for the full rationale behind each change.
   names a system it does not hold, is refused whatever is judged; a document another view names that cannot be read
   is refused only when a link judged needs it. A repository's own coordinating document, checked alone, checks as
   before.
+- **A stale view is ratified, not refused.** When views give one system different documents (two releases, or a
+  release in one and the working copy by path in another), the newest is read, found by history: a release is its
+  tag's commit; a document by path is its checkout's HEAD, or newer than HEAD with changes not committed, and only
+  when it is the document the installation's map gives for that system. The older view's links judged here are
+  checked against the newer: when they hold, a `views` note says it is ratified and should be brought up to date by
+  the repository holding it; when one fails, it is refused. When which is newer cannot be told (diverged histories,
+  a copy that is not the map's document, changes not committed on the older commit), the views are refused.
+  Ratifying never rewrites a view.
 - `examples/reach/`: six systems of a shop in two views (orders → payments → warehouse → delivery, and warehouse →
   invoicing → ledger); `npm run test:reach` breaks one thing at a time and holds each reach to refusing exactly what
   it should see, nested (`check:reach` checks the whole installation).

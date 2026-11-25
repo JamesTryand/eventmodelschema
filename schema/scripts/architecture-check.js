@@ -59,8 +59,13 @@
 //                  for, and reads only the fields listed. An expectation written against another tag than the one
 //                  read is a note.
 //   views          (0.3.0) the views read do not contradict: an edge id is one link (the same ends, the same
-//                  translation) in every view, and each system is one document in a run (a view naming an older
-//                  release is refused for now; ratifying it with a note is not built yet)
+//                  translation) in every view, and each system is one document in a run. When views give one
+//                  system different documents, the newest is read, found by history: a release is its tag's
+//                  commit; a document by path is the map's document for that system in a checkout, at its HEAD,
+//                  or newer than HEAD when it has changes not committed; the older is the ancestor. A view naming
+//                  an older document is stale: its links judged here are checked against the newer, and it is
+//                  ratified with a note when they hold (refused when one does not). When which is newer cannot be
+//                  told (diverged histories, a copy that is not the map's document), the views are refused.
 //   reach          (0.3.0) a system named with --system is named by some view read
 //   complete       (0.3.0) with nothing named, every system the installation's map lists is named by some view
 //
@@ -138,6 +143,54 @@ function releasedDocument(release, map, mapBase) {
   } catch (err) {
     return { problem: `${entry.document} at ${release.tag} cannot be read as JSON: ${err.message}` };
   }
+}
+
+function gitOut(dir, args) {
+  return execFileSync('git', ['-C', dir, ...args],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }).trim();
+}
+
+const shortSha = (sha) => sha.slice(0, 7);
+
+// (0.3.0) is commit a an ancestor of commit b? Asked of each checkout until one can answer: git says no with exit 1,
+// and anything else (a commit that checkout does not hold) is not an answer.
+function isAncestor(a, b, repos) {
+  let why = '';
+  for (const r of repos) {
+    try {
+      execFileSync('git', ['-C', r, 'merge-base', '--is-ancestor', a, b], { stdio: ['ignore', 'ignore', 'pipe'] });
+      return { yes: true };
+    } catch (err) {
+      if (err.status === 1) return { yes: false };
+      why = err.stderr ? String(err.stderr).trim().split('\n')[0] : err.message;
+    }
+  }
+  return { problem: `git cannot compare ${shortSha(a)} and ${shortSha(b)} in any checkout read (${why})` };
+}
+
+// (0.3.0) which of two places in a system's history is newer: { order: 1 } when a is, { order: -1 } when b is, or
+// why it cannot be told. A place is { repo, sha, ahead }: ahead when a document by path has changes not committed.
+function newer(a, b) {
+  if (a.problem) return { problem: a.problem };
+  if (b.problem) return { problem: b.problem };
+  if (a.sha === b.sha) {
+    if (a.ahead !== b.ahead) return { order: a.ahead ? 1 : -1 };
+    return { problem: a.ahead ? `both have changes not committed on ${shortSha(a.sha)}`
+      : `both are at ${shortSha(a.sha)}, so one commit holds two different documents for one system` };
+  }
+  const repos = [...new Set([a.repo, b.repo])];
+  const up = isAncestor(a.sha, b.sha, repos);
+  if (up.problem) return up;
+  if (up.yes) {
+    return a.ahead ? { problem: `the older, at ${shortSha(a.sha)}, has changes not committed` } : { order: -1 };
+  }
+  const down = isAncestor(b.sha, a.sha, repos);
+  if (down.problem) return down;
+  if (down.yes) {
+    return b.ahead ? { problem: `the older, at ${shortSha(b.sha)}, has changes not committed` } : { order: 1 };
+  }
+  return { problem: `their histories have diverged: neither ${shortSha(a.sha)} nor ${shortSha(b.sha)} comes ` +
+    'before the other' };
 }
 
 // a placeholder publishes exactly the fields it lists (6.2.0: as a public marker's fields)
@@ -378,28 +431,104 @@ function check(file, options = {}) {
     loaded.set(src, got);
     return got;
   }
+  // (0.3.0) where a system's document stands in that system's history: a release, its tag's commit; a document by
+  // path, its checkout's HEAD (ahead of it when the document has changes not committed), but only when it is the
+  // document the installation's map gives for that system, so a copy saved elsewhere is never taken for the newest
+  const places = new Map();
+  function placeOf(src, id) {
+    if (places.has(src)) return places.get(src);
+    let place;
+    const entry = map && map[id];
+    if (src.sys.release) {
+      const checkout = path.resolve(mapBase, entry.checkout);
+      try {
+        place = { repo: checkout, sha: gitOut(checkout, ['rev-parse', '--verify', '-q', `${src.sys.release.tag}^{commit}`]),
+          ahead: false };
+      } catch (err) {
+        place = { problem: `${src.sys.release.tag} is not a commit in its checkout` };
+      }
+    } else {
+      const p = path.resolve(path.dirname(src.view.file), src.sys.document.path);
+      const shown = src.sys.document.path;
+      const dir = path.dirname(p);
+      if (!entry || !entry.checkout || !entry.document) {
+        place = { problem: `${shown} is named by path, and the installation's map has no checkout and document for ` +
+          `"${id}" to place it in that system's history` };
+      } else {
+        try {
+          const repo = gitOut(dir, ['rev-parse', '--show-toplevel']);
+          const sha = gitOut(dir, ['rev-parse', '--verify', '-q', 'HEAD^{commit}']);
+          const rel = gitOut(dir, ['rev-parse', '--show-prefix']) + path.basename(p);
+          const want = entry.document.replace(/\\/g, '/').replace(/^\.\//, '');
+          if (rel !== want) {
+            place = { problem: `${shown}${rel === shown ? '' : ` (${rel} in its repository)`} is not ${want}, the ` +
+              `document the installation's map gives for "${id}", so where it stands in that system's history ` +
+              'cannot be told' };
+          } else {
+            // compared as JSON, so line endings and spacing do not count as a change
+            let atHead = null;
+            try {
+              atHead = JSON.stringify(JSON.parse(gitOut(dir, ['show', `HEAD:./${path.basename(p)}`])));
+            } catch (err) {
+              atHead = null;
+            }
+            place = { repo, sha, ahead: atHead !== JSON.stringify(parsed[p].doc) };
+          }
+        } catch (err) {
+          place = { problem: `${shown} is not in a git repository with a commit, so where it stands in that ` +
+            "system's history cannot be told" };
+        }
+      }
+    }
+    places.set(src, place);
+    return place;
+  }
+
+  // one document per system per run: when views give it different documents, the newest; a view naming an older
+  // one is stale, and is told at the end whether its links judged here held against the newer
   const contracts = new Map();
+  const stale = [];
   function contractOf(id) {
     if (id === undefined || id === null) return null;
     if (contracts.has(id)) return contracts.get(id);
     contracts.set(id, null);
-    let chosen = null;
+    const read = [];
     for (const src of sources[id] || []) {
       const got = loadSource(src);
-      if (!got) continue;
-      if (!chosen) {
-        chosen = { got, src };
-        continue;
-      }
-      if (got.text !== null && chosen.got.text !== null && got.text !== chosen.got.text) {
-        refuse('views', src.at, `"${src.key}" is ${got.where} here, and ${chosen.got.where} in ` +
-          `${whereView(chosen.src.view)}, which differ: a run reads each system at one document, so bring the ` +
-          'older view up to date (ratifying a stale view with a note is not built yet)');
-      } else if (!chosen.got.contract.release && got.contract.release) {
-        chosen.got.contract.release = got.contract.release;
+      if (got) read.push({ got, src });
+    }
+    if (!read.length) return null;
+    const firsts = []; // the first view read giving each different document
+    for (const r of read) if (r.got.text === null || !firsts.some((f) => f.got.text === r.got.text)) firsts.push(r);
+    let newest = firsts[0];
+    let untold = false;
+    const differ = (a, b, why) => {
+      refuse('views', a.src.at, `"${a.src.key}" is ${a.got.where} here, and ${b.got.where} in ` +
+        `${whereView(b.src.view)}, which differ, and which is newer cannot be told: ${why}. A run reads each ` +
+        'system at one document');
+      untold = true;
+    };
+    for (const f of firsts.slice(1)) {
+      const n = newer(placeOf(f.src, id), placeOf(newest.src, id));
+      if (n.problem) differ(f, newest, n.problem);
+      else if (n.order > 0) newest = f;
+    }
+    if (!untold) {
+      for (const f of firsts) {
+        if (f === newest) continue;
+        const n = newer(placeOf(newest.src, id), placeOf(f.src, id));
+        if (n.problem || n.order < 0) differ(f, newest, n.problem || 'their order is not consistent');
       }
     }
-    const c = chosen ? chosen.got.contract : null;
+    const c = newest.got.contract;
+    for (const r of read) {
+      // the release of the very document read; an older release is never taken for the one read
+      if (r.got.text === newest.got.text) {
+        if (!c.release && r.got.contract.release) c.release = r.got.contract.release;
+      } else if (!untold) {
+        stale.push({ id, src: r.src, older: r.got, newer: newest });
+      }
+    }
     contracts.set(id, c);
     return c;
   }
@@ -823,6 +952,31 @@ function check(file, options = {}) {
             `"${ends.join('", "')}"`);
         }
       }
+    }
+  }
+
+  // (0.3.0) each stale view: ratified when its links to the system, judged here, hold against the newer document.
+  // Ratifying never rewrites a view: bringing it up to date is a commit in the repository that holds it.
+  for (const s of stale) {
+    const v = s.src.view;
+    const mine = judgedLinks.filter((l) => l.view === v && (l.from === s.id || l.to === s.id || l.answers.includes(s.id)));
+    const ats = mine.map((l) => atIn(v, `edges.${l.edge.id}`));
+    const failed = problems.some((p) => ats.some((a) => p.at === a || p.at.startsWith(`${a}.`)));
+    const release = s.newer.src.sys.release;
+    const than = `older than ${release ? release.tag : s.newer.got.where} in ${whereView(s.newer.src.view)}` +
+      (release ? '' : ' (not released yet)');
+    const head = `"${s.src.key}" is ${s.older.where} here, ${than}, and this run read the newer`;
+    if (!mine.length) {
+      note('views', s.src.at, `${head}: none of this view's links to it was judged here, so this check does not ` +
+        'ratify the view');
+    } else if (failed) {
+      refuse('views', s.src.at, `${head}: ${mine.length === 1 ? 'its link' : 'a link of this view'} to it is ` +
+        'refused here, so the view is not ratified');
+    } else {
+      note('views', s.src.at, `${head}: ratified, ${mine.length === 1 ? 'its one link to it judged here holds'
+        : `its ${mine.length} links to it judged here hold`}. ` + (release
+        ? `The repository holding this view should bring it up to ${release.tag}`
+        : 'Once the newer is released, the repository holding this view should bring it up to that release'));
     }
   }
 
