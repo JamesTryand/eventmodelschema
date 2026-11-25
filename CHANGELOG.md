@@ -38,6 +38,20 @@ See `docs/design-notes.md` for the full rationale behind each change.
   placeholder publishes exactly the fields it lists.
 - `examples/links/`: the library's members and lending, each in its own repository; `npm run test:links` builds a
   git repository per system, tags it, and holds each rule to failing when broken.
+- **Several views, and how far a check reaches.** The installation's map may list the connecting documents it holds
+  (`"views": [...]`); a check reads each, and two views name the same system when they name the same document id.
+  A connecting document checked alone is asked whether each of its links is right, and judges only the systems it
+  names by path (its own). Judging a system asks the "is anything missing?" rules of it (`received`, and an
+  expectation carried and of a system some view names) over every link into it in every view read. `--system <id>`
+  judges that system instead, and `--reach` says how far: `short` (the default) the systems named; `full` and
+  everything they depend on; `complete` everything connected to them, each judged once, with every link touching
+  them. With nothing named (no document, no `--system`) the check is the whole installation, complete, and every
+  system the map lists must be named by some view. New checks: `views` (an edge id is one link with one translation
+  in every view; a system is one document in a run) and `reach`/`complete`. A repository's own coordinating
+  document, checked alone, checks as before.
+- `examples/reach/`: five systems of a shop in two views (orders → payments → warehouse → delivery, and warehouse →
+  invoicing); `npm run test:reach` breaks one thing at a time and holds each reach to refusing exactly what it should
+  see, nested (`check:reach` checks the whole installation).
 
 ## 6.1.1 — coordinating document 0.2.0: an edge's examples, and the message on the wire
 

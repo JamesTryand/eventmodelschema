@@ -2000,3 +2000,18 @@ build reads only its own document. The list is optional, so documents written fo
 named by release must give it, for the same reason it must state its expectations: it changes apart from the
 documents that link to it. Outside outputs (external edges) are the system's own and are not governed by it.
 
+**A connecting document is a view, and a check reaches only as far as asked.** Several connecting documents may hold
+at once, each correct without being the whole picture, as long as they do not contradict each other (one edge id,
+one link, one translation, everywhere). So the installation lists the views it holds, and a check answers about what
+it was given. Most rules look at one link and its two ends, and never reach further. Only the "is anything missing?"
+rules (a command another system sends is reached; an expectation is carried) do, because they are asked of a
+system, over every link into it: asked of every system a check touches, they would drag in its senders, and theirs.
+So a check judges some systems, and the reach says which: short (the default) the systems named, reading only the
+documents of the systems that feed them; full, everything they depend on; complete, everything connected, each
+judged once (two systems fed from one would otherwise each need a full pass); and with nothing named, the whole
+installation. A sender never needs its receivers, since its own document says what it publishes. Every link into a
+system is checked by that system's judging, so at the same documents the reaches nest: complete passing means full
+passes, and full passing means short passes. A rule that needed more than one link and its ends would belong to the
+longer reaches only, deliberately. A view naming an older release of a system than another view is refused for now;
+ratifying it automatically, with a note to its owner, is the next step.
+

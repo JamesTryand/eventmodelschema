@@ -1,0 +1,8 @@
+{
+  "description": "The installation's own map: the views it holds, relative to this file. Every system here is named by path, so no repository is listed.",
+  "views": [
+    "upstream.architecture.json",
+    "downstream.architecture.json"
+  ],
+  "systems": {}
+}

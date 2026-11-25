@@ -1,0 +1,106 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jamestryand/eventmodelschema/main/schema/architecture.schema.json",
+  "architectureSchemaVersion": "0.3.0",
+  "id": "shop-upstream",
+  "name": "Shop: paying for an order",
+  "description": "One view of the shop: orders to payments to the warehouse. The other links are in downstream.architecture.json; the installation lists both.",
+  "systems": {
+    "orders": {
+      "name": "Orders",
+      "document": {
+        "path": "orders.eventmodel.json"
+      }
+    },
+    "payments": {
+      "name": "Payments",
+      "document": {
+        "path": "payments.eventmodel.json"
+      }
+    },
+    "warehouse": {
+      "name": "Warehouse",
+      "document": {
+        "path": "warehouse.eventmodel.json"
+      }
+    }
+  },
+  "edges": [
+    {
+      "id": "order-pays",
+      "kind": "internal",
+      "from": {
+        "system": "orders",
+        "event": "order-placed",
+        "version": 1
+      },
+      "to": {
+        "system": "payments",
+        "command": "take-payment"
+      },
+      "targetId": "orderId",
+      "fields": {
+        "orderId": "orderId",
+        "amount": "total"
+      },
+      "examples": [
+        {
+          "name": "order pays",
+          "given": {
+            "orderId": "o-1",
+            "total": 1200,
+            "placedOn": "2026-11-25"
+          },
+          "then": {
+            "targetId": "o-1",
+            "fields": {
+              "orderId": "o-1",
+              "amount": 1200
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "payment-picks",
+      "kind": "internal",
+      "from": {
+        "system": "payments",
+        "event": "payment-taken",
+        "version": 1
+      },
+      "to": {
+        "system": "warehouse",
+        "command": "pick-order"
+      },
+      "targetId": "orderId",
+      "fields": {
+        "orderId": "orderId"
+      },
+      "examples": [
+        {
+          "name": "payment picks",
+          "given": {
+            "orderId": "o-1",
+            "amount": 1200
+          },
+          "then": {
+            "targetId": "o-1",
+            "fields": {
+              "orderId": "o-1"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "paying",
+      "name": "Paying for an order",
+      "edges": [
+        "order-pays",
+        "payment-picks"
+      ]
+    }
+  ]
+}

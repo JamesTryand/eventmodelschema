@@ -108,6 +108,22 @@ A public event may list the fields it publishes (`"public": { "version": 1, "fie
 system's own document says what leaves it. An edge may then read only those. A system named by release lists them
 for every event an edge uses, since its build reads only its own document.
 
+**Several views, and how far a check reaches (0.3.0).** A connecting document is a view: correct without being the
+whole picture. The installation's map may list the views it holds (`"views": [...]`). A check answers about what it
+was given, and judges some systems: the ones a document names by path, or the one named with `--system`:
+
+```sh
+node scripts/architecture-check.js --systems map.json --system shop-delivery                  # short: that system
+node scripts/architecture-check.js --systems map.json --system shop-delivery --reach full     # and all it depends on
+node scripts/architecture-check.js --systems map.json --system shop-delivery --reach complete # and all connected
+node scripts/architecture-check.js --systems map.json                                         # the whole installation
+npm run test:reach   # examples/reach/: each reach refuses exactly what it should see
+```
+
+Judging a system asks of it whether anything is missing (a command another system sends is reached; what it expects
+is carried) over every link into it in every view, and checks those links. Each system is judged once, at one
+document per run; two views that give one edge id two different links or translations are refused.
+
 ## Versioning
 
 `eventModelingSchemaVersion` in each document is a semver string; current is

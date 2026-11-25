@@ -1,0 +1,65 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jamestryand/eventmodelschema/main/schema/eventmodeling.schema.json",
+  "eventModelingSchemaVersion": "6.2.0",
+  "id": "shop-delivery",
+  "name": "Shop: Delivery",
+  "description": "D: books a delivery for what the warehouse picked.",
+  "swimlanes": [
+    {
+      "id": "delivery",
+      "name": "Delivery",
+      "kind": "system"
+    }
+  ],
+  "events": {
+    "delivery-booked": {
+      "name": "Delivery booked",
+      "swimlaneId": "delivery",
+      "aggregate": "delivery",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string",
+          "idAttribute": true
+        },
+        {
+          "name": "parcels",
+          "type": "integer"
+        }
+      ]
+    }
+  },
+  "commands": {
+    "book-delivery": {
+      "name": "Book delivery",
+      "aggregate": "delivery",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string"
+        },
+        {
+          "name": "parcels",
+          "type": "integer"
+        }
+      ],
+      "public": {
+        "version": 1
+      }
+    }
+  },
+  "slices": [
+    {
+      "id": "book-delivery",
+      "name": "Book delivery",
+      "pattern": "stateChange",
+      "swimlaneId": "delivery",
+      "status": "created",
+      "commandId": "book-delivery",
+      "eventIds": [
+        "delivery-booked"
+      ],
+      "scenarios": []
+    }
+  ]
+}

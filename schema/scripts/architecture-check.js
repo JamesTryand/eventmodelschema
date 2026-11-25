@@ -1,21 +1,41 @@
 #!/usr/bin/env node
-// Checks a coordinating document (architecture.schema.json) and the EventModel documents it names.
+// Checks connecting documents (architecture.schema.json; each is a view of how some systems work together) and
+// the EventModel documents they name.
 //
-//   node scripts/architecture-check.js <coordinating-document.json> [--systems <map.json>] [--json]
+//   node scripts/architecture-check.js [<connecting-document.json>] [--systems <map.json>]
+//        [--system <document id>]... [--reach short|full|complete] [--json]
 //
 // Exit 0 when nothing is refused, 1 when something is, 2 on a usage error. Each problem names the check it
-// failed (in brackets) and where; a note (re-check something) does not fail. Then a coupling report: per system,
-// the edges into and out of it, and the systems it depends on.
+// failed (in brackets) and where; a note (re-check something) does not fail. Then the systems judged, and a coupling
+// report: per system, the edges into and out of it, and the systems it depends on.
 //
-// --systems is the installation's own map of where each system named by release is (0.3.0):
-//   { "systems": { "<document id>": { "checkout": "<a local clone, relative to the map>",
+// --systems is the installation's own map (0.3.0): the views (connecting documents) it holds, and where each
+// system named by release is:
+//   { "views": [ "<a connecting document, relative to the map>", ... ],
+//     "systems": { "<document id>": { "checkout": "<a local clone, relative to the map>",
 //                                     "document": "<the EventModel document's path in that repository>" } } }
-// A system named by release is read as its document was at that tag (git show <tag>:<document>).
+// A system named by release is read as its document was at that tag (git show <tag>:<document>). Two views name
+// the same system when they name the same document id.
+//
+// What is checked, and how far it reaches (hub thing/venture-overview DESIGN-system-links.md, "How far a check
+// reaches"). A check answers about what it was given: the document given, and the views the map lists.
+//   - The document given: is each of its links right (every one), and do its flows connect. The systems it names by
+//     path (its own) are judged, at the reach asked.
+//   - --system <document id>: that system is judged instead, at the reach asked.
+//   - Nothing named (no document, no --system): the whole installation, complete.
+// Judging a system asks the "is anything missing?" rules of it (received, expects) over every link into it in every
+// view read, and checks each of those links. The reach says which systems are judged:
+//   short     (the default) the systems named;
+//   full      and everything they depend on, upstream, all the way;
+//   complete  and everything connected to them, following links either way until no link leaves the set, with every
+//             link touching the set (outputs included) and the flows of the views holding them. With nothing named:
+//             every system any view names, and every system the map lists must be named by some view.
+// Each system is judged once, and read at one document per run.
 //
 // The checks (docs/design-notes.md, "Coordinating documents"):
-//   structure      the coordinating document against architecture.schema.json
+//   structure      each view read against architecture.schema.json
 //   document       (1) each system's EventModel document exists and is valid against eventmodeling.schema.json
-//   reference      every system, edge and flow id an edge or flow names exists, once
+//   reference      every system, edge and flow id an edge or flow names exists in its view, once
 //   public         (2, rule 3) an edge uses only events and commands its system marks public, at that version.
 //                  (6.2.0) A public event that lists the fields it publishes lists only its own fields, and an edge
 //                  from it reads only those; a system named by release lists them for each event an edge uses.
@@ -25,19 +45,24 @@
 //   personal-data  (5, rule 4) a personal field crosses only into a system that declares governed erasure,
 //                  and into a field marked personal there too
 //   flow           (7) each flow's edges connect in order
-//   received       (6.1.0) a stateChange slice with neither a screen nor an ingress is started by another system:
-//                  its command is public, and an internal edge here ends at it
+//   received       (6.1.0) a judged system's stateChange slice with neither a screen nor an ingress is started by
+//                  another system: its command is public, and an internal edge in a view read ends at it
 //   examples       (0.2.0) each internal edge's examples hold: the sender publishes only the fields its public marker
 //                  lists (6.2.0), or else those some edge from that event maps (the edgeMessage), and the
 //                  translation of what it publishes is exactly `then`
 //   release        (0.3.0) a system named by release is found through the map, and its document at that tag is the
 //                  system it claims to be (its id)
-//   expects        (0.3.0, EventModel 6.2.0) each expectation a system states names a system here, whose document
-//                  publishes that event at that version with each relied-on field of the same type, and an edge here
-//                  carries it to the system; a system never expects from itself. A relied-on field is one the sender
-//                  publishes, when its public marker lists them. An edge into a system named by
-//                  release is one it states an expectation for, and reads only the fields that expectation lists.
-//                  An expectation written against another tag than the one named here is a note.
+//   expects        (0.3.0, EventModel 6.2.0) an expectation matches its origin's document: that event at that version,
+//                  each relied-on field of the same type, and published when the origin lists what it publishes. A
+//                  judged system's expectations name a system in a view read, are carried to it by an edge, and are
+//                  never of itself. An edge into a system its view names by release is one it states an expectation
+//                  for, and reads only the fields listed. An expectation written against another tag than the one
+//                  read is a note.
+//   views          (0.3.0) the views read do not contradict: an edge id is one link (the same ends, the same
+//                  translation) in every view, and each system is one document in a run (a view naming an older
+//                  release is refused for now; ratifying it with a note is not built yet)
+//   reach          (0.3.0) a system named with --system is named by some view read
+//   complete       (0.3.0) with nothing named, every system the installation's map lists is named by some view
 //
 // Not yet (step 2): a document replacing a placeholder honours its contract (6). Split documents (a manifest)
 // are not read yet: a system's document is one file.
@@ -50,6 +75,7 @@ const Ajv2020 = require('ajv/dist/2020').default;
 const addFormats = require('ajv-formats').default;
 
 const SCHEMA_DIR = path.join(__dirname, '..');
+const REACHES = ['short', 'full', 'complete'];
 
 function loadJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -126,7 +152,7 @@ function placeholderContract(ph) {
   for (const cmd of ph.accepts || []) {
     commands[cmd.command] = { fields: cmd.fields || [], public: { version: cmd.version || 1 } };
   }
-  return { events, commands, received: [], erasure: false, placeholder: true };
+  return { events, commands, received: [], erasure: false, expects: {}, placeholder: true };
 }
 
 function fieldNamed(fields, name) {
@@ -140,15 +166,15 @@ function readsOf(edge) {
 
 // The fields a sender publishes of one event (its edgeMessage's data). Since 6.2.0, those its public marker lists,
 // when it lists them: the sender's own document says. Otherwise (6.1.0) those some internal edge from that event, at
-// that version, maps. Nothing else of the event leaves.
+// that version, maps. Nothing else of the event leaves. (`edges` are one document's; the checker itself reads them
+// across every view it reads.)
 function published(edges, from, ev) {
   if (ev && ev.public && Array.isArray(ev.public.fields)) return new Set(ev.public.fields);
   const names = new Set();
   for (const e of edges) {
     if (e.kind !== 'internal' || !e.from) continue;
     if (e.from.system !== from.system || e.from.event !== from.event || e.from.version !== from.version) continue;
-    for (const evField of Object.values(e.fields || {})) names.add(evField);
-    for (const t of [].concat(e.targetId || [])) names.add(t);
+    for (const n of readsOf(e)) names.add(n);
   }
   return names;
 }
@@ -182,119 +208,350 @@ function check(file, options = {}) {
   validateEventModel = validateEventModel || validator('eventmodeling.schema.json');
   const problems = [];
   const notes = [];
-  const refuse = (rule, at, message) => problems.push({ rule, at, message });
-  const note = (rule, at, message) => notes.push({ rule, at, message });
+  const said = new Set();
+  const once = (list, rule, at, message) => {
+    const key = JSON.stringify([rule, at, message]);
+    if (said.has(key)) return;
+    said.add(key);
+    list.push({ rule, at, message });
+  };
+  const refuse = (rule, at, message) => once(problems, rule, at, message);
+  const note = (rule, at, message) => once(notes, rule, at, message);
 
-  let arch;
-  try {
-    arch = loadJson(file);
-  } catch (err) {
-    refuse('structure', file, `cannot be read as JSON: ${err.message}`);
-    return { problems, notes, coupling: {} };
+  const named = [].concat(options.system || []);
+  const nothingNamed = !file && !named.length;
+  const reach = options.reach || (nothingNamed ? 'complete' : 'short');
+  const result = (coupled, judged) => ({ problems, notes, reach, judged: judged || [], coupling: coupled || {} });
+  if (!REACHES.includes(reach)) {
+    refuse('reach', '--reach', `"${reach}" is not a reach: short, full or complete`);
+    return result();
   }
-  if (!validateArchitecture(arch)) {
-    for (const m of ajvMessages(validateArchitecture.errors)) refuse('structure', file, m);
-    return { problems, notes, coupling: {} };
+  if (nothingNamed && reach !== 'complete') {
+    refuse('reach', '--reach', 'with nothing named the check is the whole installation, which is complete');
+    return result();
   }
 
-  // (0.3.0) the installation's map of where each system named by release is, read only when one is
+  // (0.3.0) the installation's map: its views, and where each system named by release is
   let map = null;
   let mapBase = null;
+  let mapViews = [];
   if (options.systems) {
     try {
-      map = loadJson(options.systems).systems || {};
-      mapBase = path.dirname(options.systems);
+      const m = loadJson(options.systems);
+      map = m.systems || {};
+      mapBase = path.dirname(path.resolve(options.systems));
+      mapViews = (m.views || []).map((v) => path.resolve(mapBase, v));
     } catch (err) {
       refuse('release', options.systems, `the installation's map cannot be read: ${err.message}`);
-      return { problems, notes, coupling: {} };
+      return result();
     }
   }
+  if (!file && !map) {
+    refuse('reach', '-', "nothing to check: give a connecting document, or the installation's map (--systems)");
+    return result();
+  }
 
-  // (1) each system's document, or its placeholder
-  const base = path.dirname(file);
-  const systems = {};
-  for (const [sid, sys] of Object.entries(arch.systems)) {
-    if (sys.placeholder) {
-      systems[sid] = placeholderContract(sys.placeholder);
-      continue;
+  // the views read: the document given, then each the map lists
+  const views = [];
+  const atIn = (v, rest) => (v.given ? rest : `${v.label}: ${rest}`);
+  const whereView = (v) => (v.given ? 'the document given' : `"${v.label}"`);
+  function readView(f, given) {
+    const label = given ? '' : path.relative(mapBase, f).split(path.sep).join('/');
+    const where = given ? file : label;
+    let arch;
+    try {
+      arch = loadJson(f);
+    } catch (err) {
+      refuse('structure', where, `cannot be read as JSON: ${err.message}`);
+      return null;
     }
-    if (sys.release) {
-      const at = `systems.${sid}`;
+    if (!validateArchitecture(arch)) {
+      for (const m of ajvMessages(validateArchitecture.errors)) refuse('structure', where, m);
+      return null;
+    }
+    return { file: f, given, label, arch, keys: {} };
+  }
+  if (file) {
+    const v = readView(path.resolve(file), true);
+    if (!v) return result();
+    views.push(v);
+  }
+  for (const f of mapViews) {
+    if (views.some((v) => v.file === f)) continue;
+    const v = readView(f, false);
+    if (v) views.push(v);
+  }
+  const given = file ? views[0] : null;
+  const many = views.length > 1;
+
+  // each view's systems, by document id; a placeholder is its view's own
+  const sources = {}; // document id -> [{ view, key, sys, at }]
+  const parsed = {}; // a document's path -> { doc } or { problem }
+  function parseFile(p) {
+    if (!(p in parsed)) {
+      if (!fs.existsSync(p) || !fs.statSync(p).isFile()) {
+        parsed[p] = { problem: 'does not exist' };
+      } else {
+        try {
+          parsed[p] = { doc: loadJson(p) };
+        } catch (err) {
+          parsed[p] = { problem: `cannot be read as JSON: ${err.message}` };
+        }
+      }
+    }
+    return parsed[p];
+  }
+  for (const v of views) {
+    for (const [key, sys] of Object.entries(v.arch.systems)) {
+      const at = atIn(v, `systems.${key}`);
+      let id;
+      if (sys.placeholder) {
+        id = `${v.label || '(the document given)'}#${key}`;
+      } else if (sys.release) {
+        id = sys.release.system;
+      } else {
+        const got = parseFile(path.resolve(path.dirname(v.file), sys.document.path));
+        if (got.problem) {
+          refuse('document', at, `its document ${sys.document.path} ${got.problem}`);
+          continue;
+        }
+        id = got.doc.id;
+      }
+      v.keys[key] = id;
+      (sources[id] = sources[id] || []).push({ view: v, key, sys, at });
+    }
+  }
+  const isNamed = (id) => id in sources;
+  const nameOf = (id) => {
+    if (given) for (const [k, v] of Object.entries(given.keys)) if (v === id) return k;
+    return sources[id] ? sources[id][0].key : id;
+  };
+  const atSys = (id) => {
+    if (given) for (const [k, v] of Object.entries(given.keys)) if (v === id) return `systems.${k}`;
+    return sources[id] ? sources[id][0].at : id;
+  };
+
+  // one document per system per run
+  const loaded = new Map();
+  const checked = {}; // a document's path -> its validation messages
+  function loadSource(src) {
+    if (loaded.has(src)) return loaded.get(src);
+    let got = null;
+    const { sys, at } = src;
+    if (sys.placeholder) {
+      got = { contract: Object.assign(placeholderContract(sys.placeholder), { id: src.view.keys[src.key] }),
+        text: null, where: 'a placeholder' };
+    } else if (sys.release) {
       if (!map) {
         refuse('release', at, 'is named by release, so the check needs the installation\'s map of where each ' +
           'system\'s repository is (--systems <file>)');
-        continue;
-      }
-      const got = releasedDocument(sys.release, map, mapBase);
-      if (got.problem) {
-        refuse('release', at, got.problem);
-        continue;
-      }
-      if (!validateEventModel(got.doc)) {
-        for (const m of ajvMessages(validateEventModel.errors)) {
-          refuse('document', at, `its document at ${got.where} is not a valid EventModel document: ${m}`);
+      } else {
+        const r = releasedDocument(sys.release, map, mapBase);
+        if (r.problem) {
+          refuse('release', at, r.problem);
+        } else if (!validateEventModel(r.doc)) {
+          for (const m of ajvMessages(validateEventModel.errors)) {
+            refuse('document', at, `its document at ${r.where} is not a valid EventModel document: ${m}`);
+          }
+        } else if (r.doc.id !== sys.release.system) {
+          refuse('release', at, `its document at ${r.where} is "${r.doc.id}", not "${sys.release.system}"`);
+        } else {
+          got = { contract: Object.assign(documentContract(r.doc), { release: sys.release }),
+            text: JSON.stringify(r.doc), where: `at ${sys.release.tag}` };
         }
-        continue;
       }
-      if (got.doc.id !== sys.release.system) {
-        refuse('release', at, `its document at ${got.where} is "${got.doc.id}", not "${sys.release.system}"`);
-        continue;
+    } else {
+      const p = path.resolve(path.dirname(src.view.file), sys.document.path);
+      const doc = parsed[p].doc;
+      if (!(p in checked)) checked[p] = validateEventModel(doc) ? [] : ajvMessages(validateEventModel.errors);
+      if (checked[p].length) {
+        for (const m of checked[p]) {
+          refuse('document', at, `its document ${sys.document.path} is not a valid EventModel document: ${m}`);
+        }
+      } else {
+        got = { contract: documentContract(doc), text: JSON.stringify(doc), where: sys.document.path };
       }
-      systems[sid] = Object.assign(documentContract(got.doc), { release: sys.release });
-      continue;
     }
-    const docPath = path.resolve(base, sys.document.path);
-    const at = `systems.${sid}`;
-    if (!fs.existsSync(docPath) || !fs.statSync(docPath).isFile()) {
-      refuse('document', at, `its document ${sys.document.path} does not exist`);
-      continue;
-    }
-    let doc;
-    try {
-      doc = loadJson(docPath);
-    } catch (err) {
-      refuse('document', at, `its document ${sys.document.path} cannot be read as JSON: ${err.message}`);
-      continue;
-    }
-    if (!validateEventModel(doc)) {
-      for (const m of ajvMessages(validateEventModel.errors)) {
-        refuse('document', at, `its document ${sys.document.path} is not a valid EventModel document: ${m}`);
-      }
-      continue;
-    }
-    systems[sid] = documentContract(doc);
+    loaded.set(src, got);
+    return got;
   }
+  const contracts = new Map();
+  function contractOf(id) {
+    if (id === undefined || id === null) return null;
+    if (contracts.has(id)) return contracts.get(id);
+    contracts.set(id, null);
+    let chosen = null;
+    for (const src of sources[id] || []) {
+      const got = loadSource(src);
+      if (!got) continue;
+      if (!chosen) {
+        chosen = { got, src };
+        continue;
+      }
+      if (got.text !== null && chosen.got.text !== null && got.text !== chosen.got.text) {
+        refuse('views', src.at, `"${src.key}" is ${got.where} here, and ${chosen.got.where} in ` +
+          `${whereView(chosen.src.view)}, which differ: a run reads each system at one document, so bring the ` +
+          'older view up to date (ratifying a stale view with a note is not built yet)');
+      } else if (!chosen.got.contract.release && got.contract.release) {
+        chosen.got.contract.release = got.contract.release;
+      }
+    }
+    const c = chosen ? chosen.got.contract : null;
+    contracts.set(id, c);
+    return c;
+  }
+
+  // every link in every view read, its ends as document ids
+  const links = [];
+  for (const v of views) {
+    v.edgeById = {};
+    const known = (key, at) => {
+      if (key in v.arch.systems) return v.keys[key];
+      refuse('reference', at, `system "${key}" is not in this document`);
+      return undefined;
+    };
+    for (const [i, edge] of (v.arch.edges || []).entries()) {
+      if (v.edgeById[edge.id]) refuse('reference', atIn(v, `edges[${i}]`), `edge id "${edge.id}" is used twice`);
+      v.edgeById[edge.id] = edge;
+      const at = atIn(v, `edges.${edge.id}`);
+      links.push({ view: v, edge,
+        from: edge.from ? known(edge.from.system, `${at}.from`) : undefined,
+        to: edge.to ? known(edge.to.system, `${at}.to`) : undefined,
+        answers: (edge.answers || []).map((a, k) => known(a.system, `${at}.answers[${k}]`)) });
+    }
+  }
+
+  // who feeds whom: an internal edge, and a call whose answer comes back into another system
+  const feeders = new Map();
+  const fed = new Map();
+  const join = (m, a, b) => {
+    if (!m.has(a)) m.set(a, new Set());
+    m.get(a).add(b);
+  };
+  for (const l of links) {
+    const into = l.edge.kind === 'internal' ? [l.to] : (l.edge.shape === 'call' ? l.answers : []);
+    for (const t of into) {
+      if (l.from === undefined || t === undefined || t === l.from) continue;
+      join(feeders, t, l.from);
+      join(fed, l.from, t);
+    }
+  }
+
+  // the systems judged: the ones named, and as far as the reach goes
+  let seeds = [];
+  if (named.length) {
+    for (const id of named) {
+      if (isNamed(id)) seeds.push(id);
+      else refuse('reach', `--system ${id}`, `"${id}" is not named in any view read: give a system's document id`);
+    }
+  } else if (given) {
+    seeds = Object.entries(given.arch.systems).filter(([, s]) => s.document).map(([k]) => given.keys[k])
+      .filter((id) => id !== undefined);
+  } else {
+    seeds = Object.keys(sources);
+    for (const id of Object.keys(map || {})) {
+      if (!isNamed(id)) {
+        refuse('complete', `installation map: systems.${id}`, `the installation lists "${id}", but no view names ` +
+          'it, so nothing checks it: name it in a view, with its links, or take it out of the map');
+      }
+    }
+  }
+  const judged = [...new Set(seeds)];
+  const inSet = new Set(judged);
+  if (reach !== 'short') {
+    for (let i = 0; i < judged.length; i++) {
+      const next = [...(feeders.get(judged[i]) || [])];
+      if (reach === 'complete') next.push(...(fed.get(judged[i]) || []));
+      for (const n of next) {
+        if (!inSet.has(n)) {
+          inSet.add(n);
+          judged.push(n);
+        }
+      }
+    }
+  }
+  const judgedLinks = links.filter((l) => (given && l.view === given) || inSet.has(l.to) ||
+    l.answers.some((a) => inSet.has(a)) || (reach === 'complete' && inSet.has(l.from)));
+
+  // the document given names its systems' documents whether or not a link uses them
+  if (given) for (const id of Object.values(given.keys)) contractOf(id);
 
   // (6.2.0) a public event's published fields are its own fields
-  for (const [sid, c] of Object.entries(systems)) {
-    if (c.placeholder) continue;
-    for (const [id, ev] of Object.entries(c.events)) {
+  for (const id of new Set([...judged, ...(given ? Object.values(given.keys) : [])])) {
+    const c = contractOf(id);
+    if (!c || c.placeholder) continue;
+    for (const [evId, ev] of Object.entries(c.events)) {
       for (const name of (ev.public && ev.public.fields) || []) {
         if (!fieldNamed(ev.fields, name)) {
-          refuse('public', `systems.${sid}.events.${id}`, `event "${id}" publishes "${name}", which is not one of ` +
-            'its fields');
+          refuse('public', `${atSys(id)}.events.${evId}`, `event "${evId}" publishes "${name}", which is not one ` +
+            'of its fields');
         }
       }
     }
   }
 
-  const edges = arch.edges || [];
-  const edgeById = {};
-  for (const [i, edge] of edges.entries()) {
-    if (edgeById[edge.id]) refuse('reference', `edges[${i}]`, `edge id "${edge.id}" is used twice`);
-    edgeById[edge.id] = edge;
+  // what a sender publishes of one event, across every view read
+  function publishedOf(fromId, event, version, ev) {
+    if (ev && ev.public && Array.isArray(ev.public.fields)) return new Set(ev.public.fields);
+    const names = new Set();
+    for (const l of links) {
+      if (l.edge.kind !== 'internal' || l.from !== fromId || l.edge.from.event !== event ||
+        l.edge.from.version !== version) continue;
+      for (const n of readsOf(l.edge)) names.add(n);
+    }
+    return names;
   }
 
-  // the event at an edge's start; null when it cannot be resolved (and the reason has been reported)
-  function sourceEvent(edge) {
-    const at = `edges.${edge.id}.from`;
-    const { system, event, version } = edge.from;
-    if (!(system in arch.systems)) {
-      refuse('reference', at, `system "${system}" is not in this document`);
-      return null;
+  // (0.3.0) one stated expectation, against its origin's document; true when the event itself resolves
+  function matchExpectation(rid, other, exp, i) {
+    const origin = contractOf(other);
+    if (!origin) return false;
+    const oname = nameOf(other);
+    if (origin.release && origin.release.tag !== exp.writtenAgainst) {
+      note('expects', `${atSys(rid)}.expects.${other}`, `written against ${exp.writtenAgainst}, and this run reads ` +
+        `${origin.release.tag}: re-check it`);
     }
-    const contract = systems[system];
-    if (!contract) return null; // its document failed (1)
+    const want = exp.events[i];
+    const eat = `${atSys(rid)}.expects.${other}.events[${i}]`;
+    const ev = origin.events[want.event];
+    if (!ev) {
+      refuse('expects', eat, `"${oname}" has no event "${want.event}"`);
+      return false;
+    }
+    if (!ev.public) {
+      refuse('expects', eat, `event "${want.event}" is not public in "${oname}"`);
+      return false;
+    }
+    if (ev.public.version !== want.version) {
+      refuse('expects', eat, `event "${want.event}" is public in "${oname}" at version ${ev.public.version}, ` +
+        `not ${want.version}`);
+      return false;
+    }
+    for (const f of want.fields) {
+      const fat = `${eat}.fields.${f.name}`;
+      const have = fieldNamed(ev.fields, f.name);
+      if (!have) {
+        refuse('expects', fat, `"${oname}"'s "${want.event}" has no field "${f.name}"`);
+        continue;
+      }
+      if (have.type !== f.type) refuse('expects', fat, `"${f.name}" is ${have.type} in "${oname}", not ${f.type}`);
+      if (f.cardinality && (have.cardinality || 'single') !== f.cardinality) {
+        refuse('expects', fat, `"${f.name}" is ${have.cardinality || 'single'} in "${oname}", not ${f.cardinality}`);
+      }
+      if (Array.isArray(ev.public.fields) && !ev.public.fields.includes(f.name)) {
+        refuse('expects', fat, `"${oname}" does not publish "${f.name}" of "${want.event}" (its public marker ` +
+          `lists ${ev.public.fields.map((n) => `"${n}"`).join(', ')})`);
+      }
+    }
+    return true;
+  }
+
+  // (A) one link: is it right? Its view's names, its ends' documents
+  function sourceEvent(l) {
+    const at = atIn(l.view, `edges.${l.edge.id}.from`);
+    const { system, event, version } = l.edge.from;
+    const contract = contractOf(l.from);
+    if (!contract) return null; // not in its view, or its document failed (1)
     const ev = contract.events[event];
     if (!ev) {
       refuse('reference', at, `system "${system}" has no event "${event}"`);
@@ -313,48 +570,69 @@ function check(file, options = {}) {
     return ev;
   }
 
-  function targetCommand(end, at) {
-    const { system, command } = end;
-    if (!(system in arch.systems)) {
-      refuse('reference', at, `system "${system}" is not in this document`);
-      return null;
-    }
-    const contract = systems[system];
+  function targetCommand(end, id, at) {
+    const contract = contractOf(id);
     if (!contract) return null;
-    const cmd = contract.commands[command];
+    const cmd = contract.commands[end.command];
     if (!cmd) {
-      refuse('reference', at, `system "${system}" has no command "${command}"`);
+      refuse('reference', at, `system "${end.system}" has no command "${end.command}"`);
       return null;
     }
     if (!cmd.public) {
-      refuse('public', at, `command "${command}" is not public in "${system}": mark it public (with a ` +
+      refuse('public', at, `command "${end.command}" is not public in "${end.system}": mark it public (with a ` +
         'version) in its document before another system sends it');
       return null;
     }
     return cmd;
   }
 
-  for (const edge of edges) {
-    const ev = edge.from ? sourceEvent(edge) : null;
-    const cmd = edge.to ? targetCommand(edge.to, `edges.${edge.id}.to`) : null;
+  function checkLink(l) {
+    const { view: v, edge } = l;
+    const ev = edge.from ? sourceEvent(l) : null;
+    const cmd = edge.to ? targetCommand(edge.to, l.to, atIn(v, `edges.${edge.id}.to`)) : null;
     for (const [i, answer] of (edge.answers || []).entries()) {
-      targetCommand(answer, `edges.${edge.id}.answers[${i}]`);
+      targetCommand(answer, l.answers[i], atIn(v, `edges.${edge.id}.answers[${i}]`));
     }
-    if (edge.kind !== 'internal') continue;
-    const at = `edges.${edge.id}`;
+    if (edge.kind !== 'internal') return;
+    const at = atIn(v, `edges.${edge.id}`);
     if (edge.from.system === edge.to.system) {
       refuse('reference', at, `an edge from "${edge.from.system}" to itself: that is the system's own ` +
         'automation, and belongs in its document');
-      continue;
+      return;
     }
-    if (!ev || !cmd) continue;
+    const sender = contractOf(l.from);
+    const receiver = contractOf(l.to);
+
+    // (0.3.0) the receiver's stated expectation of this link, and, where its view names it by release, that there
+    // is one and the edge reads only what it lists
+    if (sender && receiver) {
+      const key = sender.placeholder ? edge.from.system : l.from;
+      const exp = (receiver.expects || {})[key];
+      const i = exp ? exp.events.findIndex((x) => x.event === edge.from.event && x.version === edge.from.version) : -1;
+      if (i >= 0) matchExpectation(l.to, key, exp, i);
+      if (v.arch.systems[edge.to.system].release) {
+        if (i < 0) {
+          refuse('expects', at, `"${edge.to.system}" states no expectation of "${edge.from.system}"'s ` +
+            `"${edge.from.event}" version ${edge.from.version}: write it in its document's expects`);
+        } else {
+          for (const name of readsOf(edge)) {
+            if (!fieldNamed(exp.events[i].fields, name)) {
+              refuse('expects', at, `the edge reads "${name}", which "${edge.to.system}"'s expectation of ` +
+                `"${edge.from.event}" does not list`);
+            }
+          }
+        }
+      }
+    }
+
+    if (!ev || !cmd) return;
     if (!Array.isArray(ev.fields)) {
       refuse('fields', at, `event "${edge.from.event}" declares no fields, so the edge cannot be checked`);
-      continue;
+      return;
     }
     if (!Array.isArray(cmd.fields)) {
       refuse('fields', at, `command "${edge.to.command}" declares no fields, so the edge cannot be checked`);
-      continue;
+      return;
     }
 
     // (3, rule 2) target ids from the source event
@@ -366,8 +644,7 @@ function check(file, options = {}) {
       }
     }
 
-    // (6.2.0) an edge reads only what the sender publishes; a sender named by release says what that is
-    const sender = systems[edge.from.system];
+    // (6.2.0) an edge reads only what the sender publishes; a sender its view names by release says what that is
     if (Array.isArray(ev.public.fields)) {
       for (const name of readsOf(edge)) {
         if (fieldNamed(ev.fields, name) && !ev.public.fields.includes(name)) {
@@ -375,14 +652,13 @@ function check(file, options = {}) {
             `"${edge.from.event}" (its public marker lists ${ev.public.fields.map((n) => `"${n}"`).join(', ')})`);
         }
       }
-    } else if (sender.release) {
+    } else if (v.arch.systems[edge.from.system].release) {
       refuse('public', `${at}.from`, `event "${edge.from.event}" is public in "${edge.from.system}" without the ` +
         'fields it publishes: a system named by release lists them on its public marker, so its own build knows ' +
         'what leaves it');
     }
 
     // (4, rule 1) the receiver's translation
-    const receiver = systems[edge.to.system];
     for (const [cmdField, evField] of Object.entries(edge.fields)) {
       const into = fieldNamed(cmd.fields, cmdField);
       const from = fieldNamed(ev.fields, evField);
@@ -425,152 +701,132 @@ function check(file, options = {}) {
         if (!fieldNamed(ev.fields, name)) refuse('examples', eat, `given has "${name}", which is not a field of ` +
           `event "${edge.from.event}"`);
       }
-      const result = translate(edge, published(edges, edge.from, ev), ex.given);
-      if (result.problem) {
-        refuse('examples', eat, result.problem);
+      const r = translate(edge, publishedOf(l.from, edge.from.event, edge.from.version, ev), ex.given);
+      if (r.problem) {
+        refuse('examples', eat, r.problem);
         continue;
       }
-      if (result.targetId !== ex.then.targetId) {
-        refuse('examples', eat, `the target id is "${result.targetId}", not "${ex.then.targetId}"`);
+      if (r.targetId !== ex.then.targetId) {
+        refuse('examples', eat, `the target id is "${r.targetId}", not "${ex.then.targetId}"`);
       }
       const want = JSON.stringify(sorted(ex.then.fields));
-      const got = JSON.stringify(sorted(result.fields));
+      const got = JSON.stringify(sorted(r.fields));
       if (want !== got) refuse('examples', eat, `the command's fields are ${got}, not ${want}`);
     }
   }
+  for (const l of judgedLinks) checkLink(l);
 
-  // (6.1.0) a command no screen or ingress starts is sent by another system: public, and reached by an edge
-  for (const [sid, contract] of Object.entries(systems)) {
-    for (const command of contract.received) {
-      const at = `systems.${sid}`;
-      const cmd = contract.commands[command];
+  // (C) each judged system: is anything missing? Over every link into it in every view read
+  const here = many ? 'in any view read' : 'here';
+  for (const sid of judged) {
+    const c = contractOf(sid);
+    if (!c || c.placeholder) continue;
+    const name = nameOf(sid);
+    const at = atSys(sid);
+    // (6.1.0) a command no screen or ingress starts is sent by another system: public, and reached by an edge
+    for (const command of c.received) {
+      const cmd = c.commands[command];
       if (cmd && !cmd.public) {
         refuse('received', at, `command "${command}" has no screen or ingress, so another system sends it, but ` +
           'it is not public: mark it public, or start it from a screen or an ingress');
         continue;
       }
-      const reached = edges.some((e) => e.kind === 'internal' && e.to.system === sid && e.to.command === command);
+      const reached = links.some((l) => l.edge.kind === 'internal' && l.to === sid && l.edge.to.command === command);
       if (!reached) {
         refuse('received', at, `command "${command}" has no screen or ingress, so another system sends it, but ` +
-          'no internal edge here ends at it');
+          `no internal edge ${here} ends at it`);
       }
     }
-  }
-
-  // (0.3.0) expectations: what a system states it relies on is published by the sender and carried by an edge here
-  const keyOf = {}; // a document's id (a placeholder's key) -> its key in this document
-  for (const [sid, c] of Object.entries(systems)) keyOf[c.id || sid] = sid;
-  for (const [sid, c] of Object.entries(systems)) {
+    // (0.3.0) what it states it relies on is published by the sender and carried to it by an edge
     for (const [other, exp] of Object.entries(c.expects || {})) {
-      const at = `systems.${sid}.expects.${other}`;
+      const eat = `${at}.expects.${other}`;
       if (other === c.id) {
-        refuse('expects', at, `"${sid}" expects from itself: an expectation is of another system's events`);
+        refuse('expects', eat, `"${name}" expects from itself: an expectation is of another system's events`);
         continue;
       }
-      const okey = keyOf[other];
-      if (!okey) {
-        refuse('expects', at, `"${sid}" relies on "${other}", which is not in this document`);
+      if (!isNamed(other)) {
+        refuse('expects', eat, `"${name}" relies on "${other}", which is not in ` +
+          (many ? 'any view read' : 'this document'));
         continue;
       }
-      const origin = systems[okey];
-      if (origin.release && origin.release.tag !== exp.writtenAgainst) {
-        note('expects', at, `written against ${exp.writtenAgainst}, and this document names ${origin.release.tag}: ` +
-          're-check it');
-      }
-      for (const [i, want] of exp.events.entries()) {
-        const eat = `${at}.events[${i}]`;
-        const ev = origin.events[want.event];
-        if (!ev) {
-          refuse('expects', eat, `"${okey}" has no event "${want.event}"`);
-          continue;
-        }
-        if (!ev.public) {
-          refuse('expects', eat, `event "${want.event}" is not public in "${okey}"`);
-          continue;
-        }
-        if (ev.public.version !== want.version) {
-          refuse('expects', eat, `event "${want.event}" is public in "${okey}" at version ${ev.public.version}, ` +
-            `not ${want.version}`);
-          continue;
-        }
-        for (const f of want.fields) {
-          const fat = `${eat}.fields.${f.name}`;
-          const have = fieldNamed(ev.fields, f.name);
-          if (!have) {
-            refuse('expects', fat, `"${okey}"'s "${want.event}" has no field "${f.name}"`);
-            continue;
-          }
-          if (have.type !== f.type) refuse('expects', fat, `"${f.name}" is ${have.type} in "${okey}", not ${f.type}`);
-          if (f.cardinality && (have.cardinality || 'single') !== f.cardinality) {
-            refuse('expects', fat, `"${f.name}" is ${have.cardinality || 'single'} in "${okey}", not ${f.cardinality}`);
-          }
-          if (Array.isArray(ev.public.fields) && !ev.public.fields.includes(f.name)) {
-            refuse('expects', fat, `"${okey}" does not publish "${f.name}" of "${want.event}" (its public marker ` +
-              `lists ${ev.public.fields.map((n) => `"${n}"`).join(', ')})`);
-          }
-        }
-        const carried = edges.some((e) => e.kind === 'internal' && e.to && e.to.system === sid &&
-          e.from.system === okey && e.from.event === want.event && e.from.version === want.version);
+      for (const i of exp.events.keys()) {
+        if (!matchExpectation(sid, other, exp, i)) continue;
+        const want = exp.events[i];
+        const carried = links.some((l) => l.edge.kind === 'internal' && l.to === sid && l.from === other &&
+          l.edge.from.event === want.event && l.edge.from.version === want.version);
         if (!carried) {
-          refuse('expects', eat, `"${sid}" relies on "${okey}"'s "${want.event}" version ${want.version}, but no ` +
-            `edge here carries it to "${sid}"`);
+          refuse('expects', `${eat}.events[${i}]`, `"${name}" relies on "${nameOf(other)}"'s "${want.event}" ` +
+            `version ${want.version}, but no edge ${here} carries it to "${name}"`);
         }
       }
     }
   }
-  // ...and every edge into a system named by release is one it states (its assumption written down)
-  for (const edge of edges) {
-    if (edge.kind !== 'internal' || !edge.to) continue;
-    const receiver = systems[edge.to.system];
-    const sender = systems[edge.from.system];
-    if (!receiver || !receiver.release || !sender) continue;
-    const at = `edges.${edge.id}`;
-    const exp = (receiver.expects || {})[sender.id || edge.from.system];
-    const want = exp && exp.events.find((x) => x.event === edge.from.event && x.version === edge.from.version);
-    if (!want) {
-      refuse('expects', at, `"${edge.to.system}" states no expectation of "${edge.from.system}"'s ` +
-        `"${edge.from.event}" version ${edge.from.version}: write it in its document's expects`);
-      continue;
-    }
-    for (const name of readsOf(edge)) {
-      if (!fieldNamed(want.fields, name)) {
-        refuse('expects', at, `the edge reads "${name}", which "${edge.to.system}"'s expectation of ` +
-          `"${edge.from.event}" does not list`);
+
+  // (B) the views read do not contradict: an edge id is one link, with one translation, everywhere
+  const endsOf = (l) => JSON.stringify({ kind: l.edge.kind, shape: l.edge.shape || null,
+    from: l.edge.from ? [l.from, l.edge.from.event, l.edge.from.version] : null,
+    to: l.edge.to ? [l.to, l.edge.to.command] : null,
+    answers: (l.edge.answers || []).map((a, i) => [l.answers[i], a.command]) });
+  const translationOf = (l) => JSON.stringify([[].concat(l.edge.targetId || []), sorted(l.edge.fields)]);
+  for (const l of judgedLinks) {
+    for (const m of links) {
+      if (m.view === l.view || m.edge.id !== l.edge.id) continue;
+      const at = atIn(l.view, `edges.${l.edge.id}`);
+      if (endsOf(l) !== endsOf(m)) {
+        refuse('views', at, `edge id "${l.edge.id}" names a different link in ${whereView(m.view)}: an edge id is ` +
+          'one link everywhere in an installation');
+      } else if (translationOf(l) !== translationOf(m)) {
+        refuse('views', at, `${whereView(m.view)} translates the same link differently (its target id or fields)`);
       }
     }
   }
 
-  // (7) flows connect in order
-  const flowIds = new Set();
-  for (const [i, flow] of (arch.flows || []).entries()) {
-    const at = `flows.${flow.id}`;
-    if (flowIds.has(flow.id)) refuse('reference', `flows[${i}]`, `flow id "${flow.id}" is used twice`);
-    flowIds.add(flow.id);
-    const steps = flow.edges.map((id) => {
-      if (!edgeById[id]) refuse('reference', at, `edge "${id}" is not in this document`);
-      return edgeById[id];
-    });
-    if (steps.some((s) => !s)) continue;
-    for (let k = 1; k < steps.length; k++) {
-      const prev = steps[k - 1];
-      const next = steps[k];
-      const ends = prev.to ? [prev.to.system] : (prev.answers || []).map((a) => a.system);
-      if (!ends.length) {
-        refuse('flow', at, `"${prev.id}" is an output: nothing comes back, so no edge can follow it`);
-        continue;
-      }
-      if (!next.from) {
-        refuse('flow', at, `"${next.id}" is an input from outside, so it cannot follow "${prev.id}"`);
-        continue;
-      }
-      if (!ends.includes(next.from.system)) {
-        refuse('flow', at, `"${next.id}" starts in "${next.from.system}", but "${prev.id}" ends in ` +
-          `"${ends.join('", "')}"`);
+  // (7) flows connect in order: the document given's, and, complete, those of every view holding a judged link
+  const flowViews = views.filter((v) => v === given || (reach === 'complete' && judgedLinks.some((l) => l.view === v)));
+  for (const v of flowViews) {
+    const flowIds = new Set();
+    for (const [i, flow] of (v.arch.flows || []).entries()) {
+      const at = atIn(v, `flows.${flow.id}`);
+      if (flowIds.has(flow.id)) refuse('reference', atIn(v, `flows[${i}]`), `flow id "${flow.id}" is used twice`);
+      flowIds.add(flow.id);
+      const steps = flow.edges.map((id) => {
+        if (!v.edgeById[id]) refuse('reference', at, `edge "${id}" is not in this document`);
+        return v.edgeById[id];
+      });
+      if (steps.some((s) => !s)) continue;
+      for (let k = 1; k < steps.length; k++) {
+        const prev = steps[k - 1];
+        const next = steps[k];
+        const ends = prev.to ? [prev.to.system] : (prev.answers || []).map((a) => a.system);
+        if (!ends.length) {
+          refuse('flow', at, `"${prev.id}" is an output: nothing comes back, so no edge can follow it`);
+          continue;
+        }
+        if (!next.from) {
+          refuse('flow', at, `"${next.id}" is an input from outside, so it cannot follow "${prev.id}"`);
+          continue;
+        }
+        if (!ends.includes(next.from.system)) {
+          refuse('flow', at, `"${next.id}" starts in "${next.from.system}", but "${prev.id}" ends in ` +
+            `"${ends.join('", "')}"`);
+        }
       }
     }
   }
 
-  return { problems, notes, coupling: coupling(arch) };
+  // the coupling: the document given's, or, with none given, the judged systems' across the views read
+  let coupled;
+  if (given) {
+    coupled = coupling(given.arch);
+  } else {
+    const systems = {};
+    for (const id of judged) systems[nameOf(id)] = {};
+    const byName = (id) => (id === undefined ? undefined : nameOf(id));
+    coupled = coupling({ systems, edges: judgedLinks.map((l) => ({ id: l.edge.id, kind: l.edge.kind,
+      from: l.edge.from && { system: byName(l.from) }, to: l.edge.to && { system: byName(l.to) },
+      answers: l.answers.map((a) => ({ system: byName(a) })) })) });
+  }
+  return result(coupled, judged);
 }
 
 // (8) per system: edges in (afferent) and out (efferent), and the systems it depends on (whose public
@@ -595,27 +851,35 @@ function coupling(arch) {
 
 function main(argv) {
   const args = [];
-  let systemsMap;
+  const opts = { system: [] };
+  let bad = false;
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--json') continue;
-    if (argv[i] === '--systems') {
-      systemsMap = argv[++i];
+    const a = argv[i];
+    if (a === '--json') continue;
+    if (a === '--systems' || a === '--system' || a === '--reach') {
+      const value = argv[++i];
+      if (value === undefined || value.startsWith('--')) bad = true;
+      else if (a === '--systems') opts.systems = value;
+      else if (a === '--system') opts.system.push(value);
+      else opts.reach = value;
       continue;
     }
-    args.push(argv[i]);
+    args.push(a);
   }
-  if (args.length !== 1 || (argv.includes('--systems') && !systemsMap)) {
-    process.stderr.write('usage: node scripts/architecture-check.js <coordinating-document.json> ' +
-      '[--systems <map.json>] [--json]\n');
+  if (bad || args.length > 1 || (!args.length && !opts.systems) || (opts.reach && !REACHES.includes(opts.reach))) {
+    process.stderr.write('usage: node scripts/architecture-check.js [<connecting-document.json>] ' +
+      '[--systems <map.json>] [--system <document id>]... [--reach short|full|complete] [--json]\n' +
+      '  with no document and no --system, the whole installation is checked (complete)\n');
     return 2;
   }
-  const result = check(args[0], { systems: systemsMap });
+  const result = check(args[0], opts);
   if (argv.includes('--json')) {
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   } else {
     for (const p of result.problems) process.stdout.write(`REFUSED [${p.rule}] ${p.at}: ${p.message}\n`);
     for (const n of result.notes) process.stdout.write(`NOTE [${n.rule}] ${n.at}: ${n.message}\n`);
-    if (!result.problems.length) process.stdout.write(`ok: ${args[0]}\n`);
+    if (!result.problems.length) process.stdout.write(`ok: ${args[0] || opts.systems}\n`);
+    process.stdout.write(`\njudged (${result.reach}): ${result.judged.join(', ') || 'none'}\n`);
     process.stdout.write('\ncoupling (in = edges into it, out = edges out of it):\n');
     for (const [sid, c] of Object.entries(result.coupling)) {
       process.stdout.write(`  ${sid}: in ${c.in.length}, out ${c.out.length}` +

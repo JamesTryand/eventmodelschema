@@ -1,0 +1,57 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jamestryand/eventmodelschema/main/schema/eventmodeling.schema.json",
+  "eventModelingSchemaVersion": "6.2.0",
+  "id": "shop-invoicing",
+  "name": "Shop: Invoicing",
+  "description": "E: raises an invoice for what the warehouse picked; fed from the warehouse, like delivery, but not connected to it directly.",
+  "swimlanes": [
+    {
+      "id": "invoicing",
+      "name": "Invoicing",
+      "kind": "system"
+    }
+  ],
+  "events": {
+    "invoice-raised": {
+      "name": "Invoice raised",
+      "swimlaneId": "invoicing",
+      "aggregate": "invoicing",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string",
+          "idAttribute": true
+        }
+      ]
+    }
+  },
+  "commands": {
+    "raise-invoice": {
+      "name": "Raise invoice",
+      "aggregate": "invoicing",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string"
+        }
+      ],
+      "public": {
+        "version": 1
+      }
+    }
+  },
+  "slices": [
+    {
+      "id": "raise-invoice",
+      "name": "Raise invoice",
+      "pattern": "stateChange",
+      "swimlaneId": "invoicing",
+      "status": "created",
+      "commandId": "raise-invoice",
+      "eventIds": [
+        "invoice-raised"
+      ],
+      "scenarios": []
+    }
+  ]
+}

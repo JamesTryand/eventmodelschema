@@ -1,0 +1,72 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jamestryand/eventmodelschema/main/schema/eventmodeling.schema.json",
+  "eventModelingSchemaVersion": "6.2.0",
+  "id": "shop-payments",
+  "name": "Shop: Payments",
+  "description": "B: takes the payment for an order, sent by orders.",
+  "swimlanes": [
+    {
+      "id": "payments",
+      "name": "Payments",
+      "kind": "system"
+    }
+  ],
+  "events": {
+    "payment-taken": {
+      "name": "Payment taken",
+      "swimlaneId": "payments",
+      "aggregate": "payments",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string",
+          "idAttribute": true
+        },
+        {
+          "name": "amount",
+          "type": "integer"
+        }
+      ],
+      "public": {
+        "version": 1,
+        "fields": [
+          "orderId",
+          "amount"
+        ]
+      }
+    }
+  },
+  "commands": {
+    "take-payment": {
+      "name": "Take payment",
+      "aggregate": "payments",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string"
+        },
+        {
+          "name": "amount",
+          "type": "integer"
+        }
+      ],
+      "public": {
+        "version": 1
+      }
+    }
+  },
+  "slices": [
+    {
+      "id": "take-payment",
+      "name": "Take payment",
+      "pattern": "stateChange",
+      "swimlaneId": "payments",
+      "status": "created",
+      "commandId": "take-payment",
+      "eventIds": [
+        "payment-taken"
+      ],
+      "scenarios": []
+    }
+  ]
+}

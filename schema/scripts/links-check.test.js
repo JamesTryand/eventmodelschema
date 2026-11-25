@@ -41,7 +41,12 @@ function repo(dir, file, doc, tag) {
   git(dir, 'tag', tag);
 }
 
-function run(mutate, { withMap = true } = {}) {
+// The connecting document names both systems by release, so it owns neither: checked alone it is asked only whether
+// each of its links is right. A case about what lending is missing names lending (`judge`), as lending's own check
+// would (hub DESIGN-system-links.md, "How far a check reaches").
+const LENDING = { judge: 'library-lending' };
+
+function run(mutate, { withMap = true, judge } = {}) {
   const d = docs();
   if (mutate) mutate(d);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'links-check-'));
@@ -50,11 +55,22 @@ function run(mutate, { withMap = true } = {}) {
     repo(path.join(dir, 'lending'), 'lending.eventmodel.json', d.lending, 'v1.0.0');
     fs.writeFileSync(path.join(dir, 'links.architecture.json'), JSON.stringify(d.links, null, 2));
     fs.writeFileSync(path.join(dir, 'installation.systems.json'), JSON.stringify(d.map, null, 2));
-    return check(path.join(dir, 'links.architecture.json'),
-      withMap ? { systems: path.join(dir, 'installation.systems.json') } : {});
+    const options = withMap ? { systems: path.join(dir, 'installation.systems.json') } : {};
+    if (judge) options.system = [judge];
+    return check(path.join(dir, 'links.architecture.json'), options);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// two things lending may be missing: an expectation no edge carries, and one of a system no view names
+function uncarried(d) {
+  d.members.events['member-left'].public = { version: 1 };
+  expectation(d).events.push({ event: 'member-left', version: 1, fields: [{ name: 'memberId', type: 'string' }] });
+}
+function elsewhere(d) {
+  d.lending.expects['library-fines'] = { writtenAgainst: 'v1.0.0', events: [
+    { event: 'fine-paid', version: 1, fields: [{ name: 'fineId', type: 'string' }] }] };
 }
 
 // each case: a name, the check that must refuse it, a phrase its message must hold, the break, and run options
@@ -85,22 +101,17 @@ const cases = [
   }],
   ['an expectation of a version the sender does not publish', 'expects', 'at version 1, not 2', (d) => {
     expectation(d).events[0].version = 2;
-  }],
+  }, LENDING],
   ['an expectation of an event the sender keeps private', 'expects', 'is not public in "members"', (d) => {
     expectation(d).events.push({ event: 'member-left', version: 1, fields: [{ name: 'memberId', type: 'string' }] });
-  }],
-  ['an expectation nothing here carries', 'expects', 'but no edge here carries it to "lending"', (d) => {
-    d.members.events['member-left'].public = { version: 1 };
-    expectation(d).events.push({ event: 'member-left', version: 1, fields: [{ name: 'memberId', type: 'string' }] });
-  }],
-  ['an expectation of a system not in the document', 'expects', 'relies on "library-fines", which is not in', (d) => {
-    d.lending.expects['library-fines'] = { writtenAgainst: 'v1.0.0', events: [
-      { event: 'fine-paid', version: 1, fields: [{ name: 'fineId', type: 'string' }] }] };
-  }],
+  }, LENDING],
+  ['an expectation nothing here carries', 'expects', 'but no edge here carries it to "lending"', uncarried, LENDING],
+  ['an expectation of a system not in the document', 'expects', 'relies on "library-fines", which is not in',
+    elsewhere, LENDING],
   ['a system expecting from itself', 'expects', 'expects from itself', (d) => {
     d.lending.expects['library-lending'] = { writtenAgainst: 'v1.0.0', events: [
       { event: 'loan-overdue', version: 1, fields: [{ name: 'loanId', type: 'string' }] }] };
-  }],
+  }, LENDING],
   ['an edge into a system that states no expectation for it', 'expects', 'states no expectation of "members"', (d) => {
     delete d.lending.expects;
   }],
@@ -148,6 +159,19 @@ for (const [name, rule, phrase, mutate, opts] of cases) {
   }
 }
 
+// AF11: the connecting document checked alone judges no system, so it is not refused for what lending is missing:
+// a correct view need not be the whole picture. Lending's own check (the cases above) is.
+for (const [name, mutate] of [['an expectation no edge carries', uncarried], ['one of a system no view names', elsewhere]]) {
+  const { problems } = run(mutate);
+  if (!problems.length) {
+    console.log(`ok   checked alone, the connecting document is not refused for ${name}`);
+  } else {
+    failed++;
+    console.log(`FAIL checked alone, the connecting document is refused for ${name}:`);
+    for (const p of problems) console.log(`     [${p.rule}] ${p.at}: ${p.message}`);
+  }
+}
+
 // a note, not a refusal: an expectation written against another tag than the one named here
 {
   const { problems, notes } = run((d) => { expectation(d).writtenAgainst = 'v0.9.0'; });
@@ -161,5 +185,5 @@ for (const [name, rule, phrase, mutate, opts] of cases) {
   }
 }
 
-console.log(`\n${cases.length + 2 - failed} passed, ${failed} failed`);
+console.log(`\n${cases.length + 4 - failed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

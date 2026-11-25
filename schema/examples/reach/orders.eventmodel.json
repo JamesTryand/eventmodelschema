@@ -1,0 +1,84 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jamestryand/eventmodelschema/main/schema/eventmodeling.schema.json",
+  "eventModelingSchemaVersion": "6.2.0",
+  "id": "shop-orders",
+  "name": "Shop: Orders",
+  "description": "A: someone places an order. It publishes the order and its total, never the day it was placed.",
+  "swimlanes": [
+    {
+      "id": "orders",
+      "name": "Orders",
+      "kind": "system"
+    }
+  ],
+  "events": {
+    "order-placed": {
+      "name": "Order placed",
+      "swimlaneId": "orders",
+      "aggregate": "orders",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string",
+          "idAttribute": true
+        },
+        {
+          "name": "total",
+          "type": "integer"
+        },
+        {
+          "name": "placedOn",
+          "type": "date"
+        }
+      ],
+      "public": {
+        "version": 1,
+        "fields": [
+          "orderId",
+          "total"
+        ]
+      }
+    }
+  },
+  "commands": {
+    "place-order": {
+      "name": "Place order",
+      "aggregate": "orders",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string",
+          "idAttribute": true
+        },
+        {
+          "name": "total",
+          "type": "integer"
+        },
+        {
+          "name": "placedOn",
+          "type": "date"
+        }
+      ]
+    }
+  },
+  "slices": [
+    {
+      "id": "place-order",
+      "name": "Place order",
+      "pattern": "stateChange",
+      "swimlaneId": "orders",
+      "status": "created",
+      "commandId": "place-order",
+      "eventIds": [
+        "order-placed"
+      ],
+      "scenarios": [],
+      "screenId": "checkout"
+    }
+  ],
+  "screens": {
+    "checkout": {
+      "name": "Checkout"
+    }
+  }
+}

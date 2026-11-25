@@ -1,0 +1,68 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jamestryand/eventmodelschema/main/schema/eventmodeling.schema.json",
+  "eventModelingSchemaVersion": "6.2.0",
+  "id": "shop-warehouse",
+  "name": "Shop: Warehouse",
+  "description": "C: picks a paid order, sent by payments; delivery and invoicing both use what it picked.",
+  "swimlanes": [
+    {
+      "id": "warehouse",
+      "name": "Warehouse",
+      "kind": "system"
+    }
+  ],
+  "events": {
+    "order-picked": {
+      "name": "Order picked",
+      "swimlaneId": "warehouse",
+      "aggregate": "warehouse",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string",
+          "idAttribute": true
+        },
+        {
+          "name": "parcels",
+          "type": "integer"
+        }
+      ],
+      "public": {
+        "version": 1,
+        "fields": [
+          "orderId",
+          "parcels"
+        ]
+      }
+    }
+  },
+  "commands": {
+    "pick-order": {
+      "name": "Pick order",
+      "aggregate": "warehouse",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string"
+        }
+      ],
+      "public": {
+        "version": 1
+      }
+    }
+  },
+  "slices": [
+    {
+      "id": "pick-order",
+      "name": "Pick order",
+      "pattern": "stateChange",
+      "swimlaneId": "warehouse",
+      "status": "created",
+      "commandId": "pick-order",
+      "eventIds": [
+        "order-picked"
+      ],
+      "scenarios": []
+    }
+  ]
+}

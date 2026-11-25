@@ -1,0 +1,95 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jamestryand/eventmodelschema/main/schema/architecture.schema.json",
+  "architectureSchemaVersion": "0.3.0",
+  "id": "shop-downstream",
+  "name": "Shop: after the warehouse",
+  "description": "Another view of the shop: what the warehouse picked goes to delivery and to invoicing.",
+  "systems": {
+    "warehouse": {
+      "name": "Warehouse",
+      "document": {
+        "path": "warehouse.eventmodel.json"
+      }
+    },
+    "delivery": {
+      "name": "Delivery",
+      "document": {
+        "path": "delivery.eventmodel.json"
+      }
+    },
+    "invoicing": {
+      "name": "Invoicing",
+      "document": {
+        "path": "invoicing.eventmodel.json"
+      }
+    }
+  },
+  "edges": [
+    {
+      "id": "picked-delivers",
+      "kind": "internal",
+      "from": {
+        "system": "warehouse",
+        "event": "order-picked",
+        "version": 1
+      },
+      "to": {
+        "system": "delivery",
+        "command": "book-delivery"
+      },
+      "targetId": "orderId",
+      "fields": {
+        "orderId": "orderId",
+        "parcels": "parcels"
+      },
+      "examples": [
+        {
+          "name": "picked delivers",
+          "given": {
+            "orderId": "o-1",
+            "parcels": 2
+          },
+          "then": {
+            "targetId": "o-1",
+            "fields": {
+              "orderId": "o-1",
+              "parcels": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "picked-invoices",
+      "kind": "internal",
+      "from": {
+        "system": "warehouse",
+        "event": "order-picked",
+        "version": 1
+      },
+      "to": {
+        "system": "invoicing",
+        "command": "raise-invoice"
+      },
+      "targetId": "orderId",
+      "fields": {
+        "orderId": "orderId"
+      },
+      "examples": [
+        {
+          "name": "picked invoices",
+          "given": {
+            "orderId": "o-1",
+            "parcels": 2
+          },
+          "then": {
+            "targetId": "o-1",
+            "fields": {
+              "orderId": "o-1"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
