@@ -105,9 +105,25 @@ const cases = [
     delete d.lending.expects;
   }],
   ['an edge reading a field the expectation does not list', 'expects', 'the edge reads "joinedOn"', (d) => {
+    d.members.events['member-joined'].public.fields.push('joinedOn');
     d.lending.commands['register-borrower'].fields.push({ name: 'since', type: 'date', optional: true });
     edge(d.links, 'member-becomes-borrower').fields.since = 'joinedOn';
   }],
+  // 6.2.0 (AF9 (ii)): the sender's own document says what leaves it
+  ['a sender named by release that does not say what it publishes', 'public',
+    'without the fields it publishes', (d) => {
+      delete d.members.events['member-joined'].public.fields;
+    }],
+  ['an edge reading a field the sender does not publish', 'public',
+    'the edge reads "joinedOn", which "members" does not publish', (d) => {
+      d.lending.commands['register-borrower'].fields.push({ name: 'since', type: 'date', optional: true });
+      edge(d.links, 'member-becomes-borrower').fields.since = 'joinedOn';
+      expectation(d).events[0].fields.push({ name: 'joinedOn', type: 'date' });
+    }],
+  ['an expectation of a field the sender does not publish', 'expects',
+    '"members" does not publish "joinedOn" of "member-joined"', (d) => {
+      expectation(d).events[0].fields.push({ name: 'joinedOn', type: 'date' });
+    }],
 ];
 
 let failed = 0;

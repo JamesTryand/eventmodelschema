@@ -263,7 +263,24 @@
           "type": "array",
           "items": { "$ref": "#/$defs/field" }
         },
-        "public": { "$ref": "#/$defs/publicMarker" }
+        "public": { "$ref": "#/$defs/publicEventMarker" }
+      },
+      "additionalProperties": false
+    },
+
+    "publicEventMarker": {
+      "description": "An event's public marker (publicMarker), which since 6.2.0 may also list the fields it publishes: the fields of this event that leave the system over a coordinating document's internal edge (the edge message), and nothing else of it. An edge may then read only those. The system's own document says what leaves it, so its build needs no other document. Without the list, what leaves is what the edges from this event map (6.1.0), which only a document holding every such edge can say; a system named by release in a coordinating document therefore lists them (scripts/architecture-check.js). An outside output (an external edge) is the system's own and is not governed by the list.",
+      "type": "object",
+      "required": ["version"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "fields": {
+          "description": "Since 6.2.0. The names of this event's fields that it publishes; each is one of its declared fields.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "uniqueItems": true
+        }
       },
       "additionalProperties": false
     },

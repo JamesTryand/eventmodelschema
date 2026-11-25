@@ -16,6 +16,11 @@ See `docs/design-notes.md` for the full rationale behind each change.
   records exactly no events, so a forgotten event or a refusal fails it. A refusal stays an `error` scenario. A
   message that means nothing to its receiver (a purchase of a product with no feedback form) is accepted this way
   rather than refused.
+- A public event's marker may list the **fields it publishes**: `"public": { "version": 1, "fields": ["memberId",
+  "branchId"] }`. Those fields of the event leave the system over an internal edge, and nothing else of it; an edge
+  may read only those. So the system's own document says what leaves it, personal data included, and its build
+  needs no other document. Without the list, what leaves is what the edges from the event map (6.1.0). An outside
+  output (an external edge) is the system's own and is not governed by it. Commands' public markers are unchanged.
 
 **Additive (coordinating document 0.3.0):**
 - A system may be named **by release**: `"release": { "system": "<document id>", "tag": "<release tag>" }`, beside
@@ -27,6 +32,10 @@ See `docs/design-notes.md` for the full rationale behind each change.
   it; a system never expects from itself. An edge into a system named by release is one it states an expectation
   for, and reads only the fields listed. An expectation written against another tag is a note, not a refusal. A
   repository's own coordinating document (systems by path, stating no expectations) checks as before.
+- Published fields (check `public`): a public event lists only its own fields, and an edge from it reads only those
+  (an expectation, too, relies only on those); a system named by release lists them for each event an edge uses,
+  since its build reads only its own document. An edge's examples translate exactly what the marker lists. A
+  placeholder publishes exactly the fields it lists.
 - `examples/links/`: the library's members and lending, each in its own repository; `npm run test:links` builds a
   git repository per system, tags it, and holds each rule to failing when broken.
 

@@ -1,6 +1,7 @@
 """Writes examples/links/ from examples/architecture/: the same library, with members and lending each in a repository
-of its own, joined by a connecting document that names them by release (coordinating document 0.3.0). Lending
-states what it expects from members (EventModel 6.2.0 `expects`), and a member who joins at the reading room, which
+of its own, joined by a connecting document that names them by release (coordinating document 0.3.0). Members lists
+the fields its public event publishes (EventModel 6.2.0), lending states what it expects from members (6.2.0
+`expects`), and a member who joins at the reading room, which
 lends nothing, is accepted and recorded nowhere (a `then` listing no events). The checker's test builds a git
 repository for each, tagged, and checks the connecting document through the map in installation.systems.json.
 
@@ -29,8 +30,12 @@ def write(rel, doc):
 
 
 members = load('members.eventmodel.json')
+members['eventModelingSchemaVersion'] = '6.2.0'
 members['description'] = ('One system of the connecting document examples/links/links.architecture.json, in a '
-                          'repository of its own (released as v1.0.0): members and their joining.')
+                          'repository of its own (released as v1.0.0): members and their joining. Its public '
+                          'event lists the fields it publishes, so what leaves it is said here, by members alone: '
+                          'the id and the branch, never the email.')
+members['events']['member-joined']['public']['fields'] = ['memberId', 'branchId']
 
 lending = load('lending.eventmodel.json')
 lending['eventModelingSchemaVersion'] = '6.2.0'

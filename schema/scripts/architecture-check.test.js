@@ -128,6 +128,14 @@ const cases = [
     d[LENDING].expects = { 'library-members': { writtenAgainst: 'v1.0.0', events: [
       { event: 'member-joined', version: 1, fields: [{ name: 'branch', type: 'string' }] }] } };
   }],
+  // 6.2.0 (AF9 (ii)): a public event may list the fields it publishes, by path too
+  ['6.2.0: a published field the event does not have', 'public', 'publishes "branch", which is not one of', (d) => {
+    d[MEMBERS].events['member-joined'].public.fields = ['memberId', 'branch'];
+  }],
+  ['6.2.0: an edge reading a field the sender does not publish, by path', 'public',
+    'the edge reads "branchId", which "members" does not publish', (d) => {
+      d[MEMBERS].events['member-joined'].public.fields = ['memberId'];
+    }],
 ];
 
 function run(name, mutate) {

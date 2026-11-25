@@ -16,7 +16,9 @@
 //   structure      the coordinating document against architecture.schema.json
 //   document       (1) each system's EventModel document exists and is valid against eventmodeling.schema.json
 //   reference      every system, edge and flow id an edge or flow names exists, once
-//   public         (2, rule 3) an edge uses only events and commands its system marks public, at that version
+//   public         (2, rule 3) an edge uses only events and commands its system marks public, at that version.
+//                  (6.2.0) A public event that lists the fields it publishes lists only its own fields, and an edge
+//                  from it reads only those; a system named by release lists them for each event an edge uses.
 //   target-id      (3, rule 2) an internal edge's targetId names fields of the source event
 //   fields         (4, rule 1) every mapped field exists on both sides with the same type, and every required
 //                  field of the receiving command is mapped
@@ -25,13 +27,15 @@
 //   flow           (7) each flow's edges connect in order
 //   received       (6.1.0) a stateChange slice with neither a screen nor an ingress is started by another system:
 //                  its command is public, and an internal edge here ends at it
-//   examples       (0.2.0) each internal edge's examples hold: the sender publishes only the fields some edge from
-//                  that event maps (the edgeMessage), and the translation of what it publishes is exactly `then`
+//   examples       (0.2.0) each internal edge's examples hold: the sender publishes only the fields its public marker
+//                  lists (6.2.0), or else those some edge from that event maps (the edgeMessage), and the
+//                  translation of what it publishes is exactly `then`
 //   release        (0.3.0) a system named by release is found through the map, and its document at that tag is the
 //                  system it claims to be (its id)
 //   expects        (0.3.0, EventModel 6.2.0) each expectation a system states names a system here, whose document
 //                  publishes that event at that version with each relied-on field of the same type, and an edge here
-//                  carries it to the system; a system never expects from itself. An edge into a system named by
+//                  carries it to the system; a system never expects from itself. A relied-on field is one the sender
+//                  publishes, when its public marker lists them. An edge into a system named by
 //                  release is one it states an expectation for, and reads only the fields that expectation lists.
 //                  An expectation written against another tag than the one named here is a note.
 //
@@ -110,10 +114,13 @@ function releasedDocument(release, map, mapBase) {
   }
 }
 
+// a placeholder publishes exactly the fields it lists (6.2.0: as a public marker's fields)
 function placeholderContract(ph) {
   const events = {};
   for (const ev of ph.publishes || []) {
-    events[ev.event] = { fields: ev.fields || [], public: { version: ev.version } };
+    const names = (ev.fields || []).map((f) => f.name);
+    events[ev.event] = { fields: ev.fields || [],
+      public: names.length ? { version: ev.version, fields: names } : { version: ev.version } };
   }
   const commands = {};
   for (const cmd of ph.accepts || []) {
@@ -126,9 +133,16 @@ function fieldNamed(fields, name) {
   return (fields || []).find((f) => f.name === name);
 }
 
-// The fields a sender publishes of one event (its edgeMessage's data): those some internal edge from that event, at
+// The fields an edge reads of its source event: those it maps, and its target id
+function readsOf(edge) {
+  return new Set([...Object.values(edge.fields || {}), ...[].concat(edge.targetId || [])]);
+}
+
+// The fields a sender publishes of one event (its edgeMessage's data). Since 6.2.0, those its public marker lists,
+// when it lists them: the sender's own document says. Otherwise (6.1.0) those some internal edge from that event, at
 // that version, maps. Nothing else of the event leaves.
-function published(edges, from) {
+function published(edges, from, ev) {
+  if (ev && ev.public && Array.isArray(ev.public.fields)) return new Set(ev.public.fields);
   const names = new Set();
   for (const e of edges) {
     if (e.kind !== 'internal' || !e.from) continue;
@@ -251,6 +265,19 @@ function check(file, options = {}) {
     systems[sid] = documentContract(doc);
   }
 
+  // (6.2.0) a public event's published fields are its own fields
+  for (const [sid, c] of Object.entries(systems)) {
+    if (c.placeholder) continue;
+    for (const [id, ev] of Object.entries(c.events)) {
+      for (const name of (ev.public && ev.public.fields) || []) {
+        if (!fieldNamed(ev.fields, name)) {
+          refuse('public', `systems.${sid}.events.${id}`, `event "${id}" publishes "${name}", which is not one of ` +
+            'its fields');
+        }
+      }
+    }
+  }
+
   const edges = arch.edges || [];
   const edgeById = {};
   for (const [i, edge] of edges.entries()) {
@@ -339,6 +366,21 @@ function check(file, options = {}) {
       }
     }
 
+    // (6.2.0) an edge reads only what the sender publishes; a sender named by release says what that is
+    const sender = systems[edge.from.system];
+    if (Array.isArray(ev.public.fields)) {
+      for (const name of readsOf(edge)) {
+        if (fieldNamed(ev.fields, name) && !ev.public.fields.includes(name)) {
+          refuse('public', at, `the edge reads "${name}", which "${edge.from.system}" does not publish of ` +
+            `"${edge.from.event}" (its public marker lists ${ev.public.fields.map((n) => `"${n}"`).join(', ')})`);
+        }
+      }
+    } else if (sender.release) {
+      refuse('public', `${at}.from`, `event "${edge.from.event}" is public in "${edge.from.system}" without the ` +
+        'fields it publishes: a system named by release lists them on its public marker, so its own build knows ' +
+        'what leaves it');
+    }
+
     // (4, rule 1) the receiver's translation
     const receiver = systems[edge.to.system];
     for (const [cmdField, evField] of Object.entries(edge.fields)) {
@@ -383,7 +425,7 @@ function check(file, options = {}) {
         if (!fieldNamed(ev.fields, name)) refuse('examples', eat, `given has "${name}", which is not a field of ` +
           `event "${edge.from.event}"`);
       }
-      const result = translate(edge, published(edges, edge.from), ex.given);
+      const result = translate(edge, published(edges, edge.from, ev), ex.given);
       if (result.problem) {
         refuse('examples', eat, result.problem);
         continue;
@@ -462,6 +504,10 @@ function check(file, options = {}) {
           if (f.cardinality && (have.cardinality || 'single') !== f.cardinality) {
             refuse('expects', fat, `"${f.name}" is ${have.cardinality || 'single'} in "${okey}", not ${f.cardinality}`);
           }
+          if (Array.isArray(ev.public.fields) && !ev.public.fields.includes(f.name)) {
+            refuse('expects', fat, `"${okey}" does not publish "${f.name}" of "${want.event}" (its public marker ` +
+              `lists ${ev.public.fields.map((n) => `"${n}"`).join(', ')})`);
+          }
         }
         const carried = edges.some((e) => e.kind === 'internal' && e.to && e.to.system === sid &&
           e.from.system === okey && e.from.event === want.event && e.from.version === want.version);
@@ -486,8 +532,7 @@ function check(file, options = {}) {
         `"${edge.from.event}" version ${edge.from.version}: write it in its document's expects`);
       continue;
     }
-    const reads = new Set([...Object.values(edge.fields || {}), ...[].concat(edge.targetId || [])]);
-    for (const name of reads) {
+    for (const name of readsOf(edge)) {
       if (!fieldNamed(want.fields, name)) {
         refuse('expects', at, `the edge reads "${name}", which "${edge.to.system}"'s expectation of ` +
           `"${edge.from.event}" does not list`);

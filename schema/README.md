@@ -104,6 +104,10 @@ an edge reading a field its expectation does not list. An expectation written ag
 repository's own coordinating document, whose systems are named by path and state no expectations, checks as
 before.
 
+A public event may list the fields it publishes (`"public": { "version": 1, "fields": [...] }`, 6.2.0), so that the
+system's own document says what leaves it. An edge may then read only those. A system named by release lists them
+for every event an edge uses, since its build reads only its own document.
+
 ## Versioning
 
 `eventModelingSchemaVersion` in each document is a semver string; current is

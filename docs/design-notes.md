@@ -1990,3 +1990,13 @@ not refused, so a refusal keeps meaning "this should not have been sent". It als
 retries a message refused because what it needs does not exist yet (a refund before its sale) would otherwise retry
 a message that will never mean anything to its receiver.
 
+**What leaves a system is said by the system (a public event's `fields`).** Until 6.2.0 a sender published, of each
+event, the fields some edge from it mapped, so only a document holding every edge from that event could say what
+left the sender. Once a system's links are written in more than one connecting document, that is no single
+document, and the sender's own build would have to read them all. A system's document is the authority on its
+contract, so the contract now says it: a public event may list the fields it publishes, an edge may read only those,
+and a receiver may rely only on those. The sender alone decides what leaves it, personal data included, and its
+build reads only its own document. The list is optional, so documents written for 6.1.0 check as before; a system
+named by release must give it, for the same reason it must state its expectations: it changes apart from the
+documents that link to it. Outside outputs (external edges) are the system's own and are not governed by it.
+
