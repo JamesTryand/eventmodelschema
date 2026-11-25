@@ -1986,6 +1986,7 @@ expectation is always held to its origin, wherever it is stated: an assumption w
 its receiver depends on the receiver's own state (which products have a feedback form changes over time), which a
 fixed condition on a link cannot know. So every message of that kind crosses, and a receiver to which it means
 nothing accepts it and records nothing: an outcome with no events, and now a scenario whose `then` lists none. It is
-not refused, so a refusal keeps meaning "this should not have been sent". (pocketcqrs-extensions' federation drops a
-refused message without retrying, so this is about meaning, not about stopping a retry loop.)
+not refused, so a refusal keeps meaning "this should not have been sent". It also matters to delivery: a carrier that
+retries a message refused because what it needs does not exist yet (a refund before its sale) would otherwise retry
+a message that will never mean anything to its receiver.
 
