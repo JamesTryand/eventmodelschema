@@ -1,0 +1,13 @@
+{
+  "description": "The installation's own map: where each system's repository is checked out, relative to this file, and its document's path there. Another installation keeps its own.",
+  "systems": {
+    "library-members": {
+      "checkout": "members",
+      "document": "members.eventmodel.json"
+    },
+    "library-lending": {
+      "checkout": "lending",
+      "document": "lending.eventmodel.json"
+    }
+  }
+}

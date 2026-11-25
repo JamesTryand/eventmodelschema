@@ -15,7 +15,8 @@ that generates code/infrastructure from documents conforming to the schema.
   manifest + one file per registry/slice.
 - `schema/architecture.schema.json` + `schema/scripts/architecture-check.js` — the coordinating document:
   several systems' documents, the edges between them and across the edge of the whole, and flows; the checker
-  enforces its four rules and reports coupling. `schema/examples/architecture/` is a worked example. See
+  enforces its four rules and reports coupling. `schema/examples/architecture/` is a worked example, and
+  `schema/examples/links/` one with each system in its own repository, named by release (0.3.0). See
   `schema/README.md`.
 - `schema/manifest.schema.json` + `schema/scripts/{split,join,roundtrip-check}.js` —
   the multi-file composition layer: split a document into a manifest + files, join

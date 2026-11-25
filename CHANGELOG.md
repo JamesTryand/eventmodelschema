@@ -3,6 +3,33 @@
 Tracks `eventModelingSchemaVersion` releases of `schema/eventmodeling.schema.json`.
 See `docs/design-notes.md` for the full rationale behind each change.
 
+## 6.2.0 — systems in their own repositories: `expects`, a `then` that records nothing; coordinating document 0.3.0
+
+**Additive (EventModel 6.2.0):**
+- `expects`, a top-level section: what this system relies on from others, by each system's document id, its
+  `writtenAgainst` release tag, and the public events it uses with only the fields it relies on (name, type, and
+  cardinality where it matters). It is the receiver's own copy of part of another system's contract, kept apart
+  from its own events: nothing in the system can append an expected event. Absent or empty when it relies on no
+  other. A document checked alone is never refused for it.
+- A `stateChange` scenario's `then.events` may be empty: **accepted, nothing recorded**, the scenario of an outcome
+  whose `eventIds` is empty (3.12.0). It is an assertion: a check passes only when the command is accepted and
+  records exactly no events, so a forgotten event or a refusal fails it. A refusal stays an `error` scenario. A
+  message that means nothing to its receiver (a purchase of a product with no feedback form) is accepted this way
+  rather than refused.
+
+**Additive (coordinating document 0.3.0):**
+- A system may be named **by release**: `"release": { "system": "<document id>", "tag": "<release tag>" }`, beside
+  `document` (a path in this repository) and `placeholder`. Where its repository is stays out of the document: the
+  checker takes the installation's own map (`--systems <file>`) and reads the document as it was at that tag.
+- `architecture-check.js` checks (`release`, `expects`): a system named by release is found through the map and its
+  document at that tag is the system it claims to be; each expectation a system states names a system here, which
+  publishes that event at that version with each relied-on field of the same type, and an edge here carries it;
+  a system never expects from itself; an edge into a system named by release is one it states an expectation for,
+  and reads only the fields listed. An expectation written against another tag is a note, not a refusal. Systems
+  named by path keep the earlier rules: a repository's own coordinating document is unchanged.
+- `examples/links/`: the library's members and lending, each in its own repository; `npm run test:links` builds a
+  git repository per system, tags it, and holds each rule to failing when broken.
+
 ## 6.1.1 — coordinating document 0.2.0: an edge's examples, and the message on the wire
 
 The EventModel schema is unchanged at 6.1.0; `architecture.schema.json` goes to 0.2.0.

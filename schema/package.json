@@ -9,6 +9,8 @@
     "validate:architecture": "ajv validate -s architecture.schema.json -d \"examples/architecture/*.architecture.json\" --spec=draft2020 -c ajv-formats",
     "check:architecture": "node scripts/architecture-check.js examples/architecture/library.architecture.json",
     "test:architecture": "node scripts/architecture-check.test.js",
+    "validate:links": "ajv validate -s eventmodeling.schema.json -d \"examples/links/*/*.eventmodel.json\" --spec=draft2020 -c ajv-formats && ajv validate -s architecture.schema.json -d examples/links/links.architecture.json --spec=draft2020 -c ajv-formats",
+    "test:links": "node scripts/links-check.test.js",
     "split": "node scripts/split.js",
     "join": "node scripts/join.js",
     "roundtrip": "node scripts/roundtrip-check.js examples/order-fulfillment.json && node scripts/roundtrip-check.js examples/minimal.json"

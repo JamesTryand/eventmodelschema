@@ -72,11 +72,12 @@ by swimlane, by pattern-role) without any tooling changes.
 
 `architecture.schema.json` describes several systems working together: each system's EventModel document (or a
 placeholder for one not written yet), the edges between them and across the edge of the whole, and named flows. It
-has its own version, `architectureSchemaVersion` (0.2.0). The schema checks structure; the checker checks the rest:
+has its own version, `architectureSchemaVersion` (0.3.0). The schema checks structure; the checker checks the rest:
 
 ```sh
 node scripts/architecture-check.js examples/architecture/library.architecture.json        # or --json
 npm run test:architecture   # the worked example passes; each broken copy is refused by its own check
+npm run test:links          # 0.3.0: systems in their own repositories, named by release (examples/links/)
 ```
 
 It refuses a system document that is missing or invalid, an id that names nothing, an event or command that is not
@@ -87,10 +88,25 @@ governed erasure, a flow whose edges do not connect, a command no screen or ingr
 `examples` are its test; `edgeMessage` is the message that crosses, the same for every runtime. See
 `docs/design-notes.md` ("Coordinating documents").
 
+**Systems in their own repositories (0.3.0, EventModel 6.2.0).** A system may be named by release
+(`"release": { "system": "<document id>", "tag": "<release tag>" }`) instead of by path. Where its repository is
+stays out of the document: give the checker the installation's own map, and it reads each document as it was at its
+tag:
+
+```sh
+node scripts/architecture-check.js links.architecture.json --systems installation.systems.json
+```
+
+A system's document may state what it relies on from others in `expects`. For a system named by release, the
+checker refuses an expectation the sender's released document does not meet (the event, its version, each field and
+type), one no edge carries, an edge into it that it states no expectation for, and an edge reading a field its
+expectation does not list; an expectation written against another tag is a note. Systems named by path keep the
+earlier rules.
+
 ## Versioning
 
 `eventModelingSchemaVersion` in each document is a semver string; current is
-`"6.0.0"`. Bump the major for a breaking change (one that could invalidate
+`"6.2.0"`. Bump the major for a breaking change (one that could invalidate
 existing documents), the minor for an additive one — see `../CHANGELOG.md` for
 what changed at each version.
 

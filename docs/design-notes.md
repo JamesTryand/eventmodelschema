@@ -1957,3 +1957,34 @@ Nothing is generated from it.
 
 **`requiredOwnership.message` with `via`.** A `scope` has had its own refusal wording since 4.0.0, so an error
 scenario can expect it; an ownership refusal through a read model (`via`) had none. It may now have one.
+
+## v6.2.0 and coordinating document 0.3.0: systems in their own repositories
+
+Decided with the user (hub `thing/venture-overview` `DESIGN-system-links.md`, 2026-11-24 and 25): each system's
+document stands alone, and a connecting document, in its own repository, makes them a whole; a system's document may
+list what it needs from another, kept apart from its own events; assumptions are explicit and caught when they drift.
+
+**One idea, a system's contract.** The schemas already had it three times: a system's public events and commands, a
+placeholder (the contract of a system not written yet) and an ingress (what the outside world may send). `expects`
+is the same idea written by the receiver about another system, cut down to the events and fields it uses, so every
+check is one check: does one contract cover another. Its shape is the placeholder's (event, version, fields).
+
+**A document alone never fails for what another does.** `expects` is empty by default; a system that relies on
+nothing has none. The connecting document is read first: it names each system and its release tag, reads each
+document as it was at that tag, and says what does not marry up.
+
+**Where a repository is, is not in the model.** A release reference is a document id and a tag; tags never move. The
+checker gets each system's checkout from the installation's own map, as the release harness's graph maps repositories,
+so another organisation points the same connecting document at its own repositories without editing it.
+
+**The new rules apply to systems named by release.** A repository's own coordinating document names its systems by
+path, and they move together, so asking each to restate what it expects of the others would add only ceremony. The
+library example and existing coordinating documents check as before. A stated expectation is always checked.
+
+**A link carries no conditions; the receiver decides, and may record nothing.** Whether a message means anything to
+its receiver depends on the receiver's own state (which products have a feedback form changes over time), which a
+fixed condition on a link cannot know. So every message of that kind crosses, and a receiver to which it means
+nothing accepts it and records nothing: an outcome with no events, and now a scenario whose `then` lists none. It is
+not refused, so a refusal keeps meaning "this should not have been sent". (pocketcqrs-extensions' federation drops a
+refused message without retrying, so this is about meaning, not about stopping a retry loop.)
+

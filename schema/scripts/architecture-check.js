@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 // Checks a coordinating document (architecture.schema.json) and the EventModel documents it names.
 //
-//   node scripts/architecture-check.js <coordinating-document.json> [--json]
+//   node scripts/architecture-check.js <coordinating-document.json> [--systems <map.json>] [--json]
 //
 // Exit 0 when nothing is refused, 1 when something is, 2 on a usage error. Each problem names the check it
-// failed (in brackets) and where. Then a coupling report: per system, the edges into and out of it, and the
-// systems it depends on.
+// failed (in brackets) and where; a note (re-check something) does not fail. Then a coupling report: per system,
+// the edges into and out of it, and the systems it depends on.
+//
+// --systems is the installation's own map of where each system named by release is (0.3.0):
+//   { "systems": { "<document id>": { "checkout": "<a local clone, relative to the map>",
+//                                     "document": "<the EventModel document's path in that repository>" } } }
+// A system named by release is read as its document was at that tag (git show <tag>:<document>).
 //
 // The checks (docs/design-notes.md, "Coordinating documents"):
 //   structure      the coordinating document against architecture.schema.json
@@ -22,6 +27,13 @@
 //                  its command is public, and an internal edge here ends at it
 //   examples       (0.2.0) each internal edge's examples hold: the sender publishes only the fields some edge from
 //                  that event maps (the edgeMessage), and the translation of what it publishes is exactly `then`
+//   release        (0.3.0) a system named by release is found through the map, and its document at that tag is the
+//                  system it claims to be (its id)
+//   expects        (0.3.0, EventModel 6.2.0) each expectation a system states names a system here, whose document
+//                  publishes that event at that version with each relied-on field of the same type, and an edge here
+//                  carries it to the system; a system never expects from itself. An edge into a system named by
+//                  release is one it states an expectation for, and reads only the fields that expectation lists.
+//                  An expectation written against another tag than the one named here is a note.
 //
 // Not yet (step 2): a document replacing a placeholder honours its contract (6). Split documents (a manifest)
 // are not read yet: a system's document is one file.
@@ -29,6 +41,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const Ajv2020 = require('ajv/dist/2020').default;
 const addFormats = require('ajv-formats').default;
 
@@ -70,8 +83,31 @@ function documentContract(doc) {
       received.push(s.commandId);
     }
   }
-  return { events, commands, received, erasure: !!(doc.dataSubjects && doc.dataSubjects.erasure),
-    placeholder: false };
+  return { id: doc.id, events, commands, received, erasure: !!(doc.dataSubjects && doc.dataSubjects.erasure),
+    expects: doc.expects || {}, placeholder: false };
+}
+
+// (0.3.0) a system named by release: its document as it was at that tag, found through the installation's map
+function releasedDocument(release, map, mapBase) {
+  const entry = map[release.system];
+  if (!entry || !entry.checkout || !entry.document) {
+    return { problem: `the installation's map (--systems) has no checkout and document for "${release.system}"` };
+  }
+  const checkout = path.resolve(mapBase, entry.checkout);
+  const where = `${release.tag}:${entry.document}`;
+  let text;
+  try {
+    text = execFileSync('git', ['-C', checkout, 'show', where],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+  } catch (err) {
+    const why = err.stderr ? String(err.stderr).trim().split('\n')[0] : err.message;
+    return { problem: `cannot read ${entry.document} at ${release.tag} in its checkout: ${why}` };
+  }
+  try {
+    return { doc: JSON.parse(text), where };
+  } catch (err) {
+    return { problem: `${entry.document} at ${release.tag} cannot be read as JSON: ${err.message}` };
+  }
 }
 
 function placeholderContract(ph) {
@@ -127,22 +163,37 @@ function sorted(obj) {
   return Object.fromEntries(Object.entries(obj || {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
-function check(file) {
+function check(file, options = {}) {
   validateArchitecture = validateArchitecture || validator('architecture.schema.json');
   validateEventModel = validateEventModel || validator('eventmodeling.schema.json');
   const problems = [];
+  const notes = [];
   const refuse = (rule, at, message) => problems.push({ rule, at, message });
+  const note = (rule, at, message) => notes.push({ rule, at, message });
 
   let arch;
   try {
     arch = loadJson(file);
   } catch (err) {
     refuse('structure', file, `cannot be read as JSON: ${err.message}`);
-    return { problems, coupling: {} };
+    return { problems, notes, coupling: {} };
   }
   if (!validateArchitecture(arch)) {
     for (const m of ajvMessages(validateArchitecture.errors)) refuse('structure', file, m);
-    return { problems, coupling: {} };
+    return { problems, notes, coupling: {} };
+  }
+
+  // (0.3.0) the installation's map of where each system named by release is, read only when one is
+  let map = null;
+  let mapBase = null;
+  if (options.systems) {
+    try {
+      map = loadJson(options.systems).systems || {};
+      mapBase = path.dirname(options.systems);
+    } catch (err) {
+      refuse('release', options.systems, `the installation's map cannot be read: ${err.message}`);
+      return { problems, notes, coupling: {} };
+    }
   }
 
   // (1) each system's document, or its placeholder
@@ -151,6 +202,31 @@ function check(file) {
   for (const [sid, sys] of Object.entries(arch.systems)) {
     if (sys.placeholder) {
       systems[sid] = placeholderContract(sys.placeholder);
+      continue;
+    }
+    if (sys.release) {
+      const at = `systems.${sid}`;
+      if (!map) {
+        refuse('release', at, 'is named by release, so the check needs the installation\'s map of where each ' +
+          'system\'s repository is (--systems <file>)');
+        continue;
+      }
+      const got = releasedDocument(sys.release, map, mapBase);
+      if (got.problem) {
+        refuse('release', at, got.problem);
+        continue;
+      }
+      if (!validateEventModel(got.doc)) {
+        for (const m of ajvMessages(validateEventModel.errors)) {
+          refuse('document', at, `its document at ${got.where} is not a valid EventModel document: ${m}`);
+        }
+        continue;
+      }
+      if (got.doc.id !== sys.release.system) {
+        refuse('release', at, `its document at ${got.where} is "${got.doc.id}", not "${sys.release.system}"`);
+        continue;
+      }
+      systems[sid] = Object.assign(documentContract(got.doc), { release: sys.release });
       continue;
     }
     const docPath = path.resolve(base, sys.document.path);
@@ -339,6 +415,86 @@ function check(file) {
     }
   }
 
+  // (0.3.0) expectations: what a system states it relies on is published by the sender and carried by an edge here
+  const keyOf = {}; // a document's id (a placeholder's key) -> its key in this document
+  for (const [sid, c] of Object.entries(systems)) keyOf[c.id || sid] = sid;
+  for (const [sid, c] of Object.entries(systems)) {
+    for (const [other, exp] of Object.entries(c.expects || {})) {
+      const at = `systems.${sid}.expects.${other}`;
+      if (other === c.id) {
+        refuse('expects', at, `"${sid}" expects from itself: an expectation is of another system's events`);
+        continue;
+      }
+      const okey = keyOf[other];
+      if (!okey) {
+        refuse('expects', at, `"${sid}" relies on "${other}", which is not in this document`);
+        continue;
+      }
+      const origin = systems[okey];
+      if (origin.release && origin.release.tag !== exp.writtenAgainst) {
+        note('expects', at, `written against ${exp.writtenAgainst}, and this document names ${origin.release.tag}: ` +
+          're-check it');
+      }
+      for (const [i, want] of exp.events.entries()) {
+        const eat = `${at}.events[${i}]`;
+        const ev = origin.events[want.event];
+        if (!ev) {
+          refuse('expects', eat, `"${okey}" has no event "${want.event}"`);
+          continue;
+        }
+        if (!ev.public) {
+          refuse('expects', eat, `event "${want.event}" is not public in "${okey}"`);
+          continue;
+        }
+        if (ev.public.version !== want.version) {
+          refuse('expects', eat, `event "${want.event}" is public in "${okey}" at version ${ev.public.version}, ` +
+            `not ${want.version}`);
+          continue;
+        }
+        for (const f of want.fields) {
+          const fat = `${eat}.fields.${f.name}`;
+          const have = fieldNamed(ev.fields, f.name);
+          if (!have) {
+            refuse('expects', fat, `"${okey}"'s "${want.event}" has no field "${f.name}"`);
+            continue;
+          }
+          if (have.type !== f.type) refuse('expects', fat, `"${f.name}" is ${have.type} in "${okey}", not ${f.type}`);
+          if (f.cardinality && (have.cardinality || 'single') !== f.cardinality) {
+            refuse('expects', fat, `"${f.name}" is ${have.cardinality || 'single'} in "${okey}", not ${f.cardinality}`);
+          }
+        }
+        const carried = edges.some((e) => e.kind === 'internal' && e.to && e.to.system === sid &&
+          e.from.system === okey && e.from.event === want.event && e.from.version === want.version);
+        if (!carried) {
+          refuse('expects', eat, `"${sid}" relies on "${okey}"'s "${want.event}" version ${want.version}, but no ` +
+            `edge here carries it to "${sid}"`);
+        }
+      }
+    }
+  }
+  // ...and every edge into a system named by release is one it states (its assumption written down)
+  for (const edge of edges) {
+    if (edge.kind !== 'internal' || !edge.to) continue;
+    const receiver = systems[edge.to.system];
+    const sender = systems[edge.from.system];
+    if (!receiver || !receiver.release || !sender) continue;
+    const at = `edges.${edge.id}`;
+    const exp = (receiver.expects || {})[sender.id || edge.from.system];
+    const want = exp && exp.events.find((x) => x.event === edge.from.event && x.version === edge.from.version);
+    if (!want) {
+      refuse('expects', at, `"${edge.to.system}" states no expectation of "${edge.from.system}"'s ` +
+        `"${edge.from.event}" version ${edge.from.version}: write it in its document's expects`);
+      continue;
+    }
+    const reads = new Set([...Object.values(edge.fields || {}), ...[].concat(edge.targetId || [])]);
+    for (const name of reads) {
+      if (!fieldNamed(want.fields, name)) {
+        refuse('expects', at, `the edge reads "${name}", which "${edge.to.system}"'s expectation of ` +
+          `"${edge.from.event}" does not list`);
+      }
+    }
+  }
+
   // (7) flows connect in order
   const flowIds = new Set();
   for (const [i, flow] of (arch.flows || []).entries()) {
@@ -369,7 +525,7 @@ function check(file) {
     }
   }
 
-  return { problems, coupling: coupling(arch) };
+  return { problems, notes, coupling: coupling(arch) };
 }
 
 // (8) per system: edges in (afferent) and out (efferent), and the systems it depends on (whose public
@@ -393,16 +549,27 @@ function coupling(arch) {
 }
 
 function main(argv) {
-  const args = argv.filter((a) => a !== '--json');
-  if (args.length !== 1) {
-    process.stderr.write('usage: node scripts/architecture-check.js <coordinating-document.json> [--json]\n');
+  const args = [];
+  let systemsMap;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--json') continue;
+    if (argv[i] === '--systems') {
+      systemsMap = argv[++i];
+      continue;
+    }
+    args.push(argv[i]);
+  }
+  if (args.length !== 1 || (argv.includes('--systems') && !systemsMap)) {
+    process.stderr.write('usage: node scripts/architecture-check.js <coordinating-document.json> ' +
+      '[--systems <map.json>] [--json]\n');
     return 2;
   }
-  const result = check(args[0]);
+  const result = check(args[0], { systems: systemsMap });
   if (argv.includes('--json')) {
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');
   } else {
     for (const p of result.problems) process.stdout.write(`REFUSED [${p.rule}] ${p.at}: ${p.message}\n`);
+    for (const n of result.notes) process.stdout.write(`NOTE [${n.rule}] ${n.at}: ${n.message}\n`);
     if (!result.problems.length) process.stdout.write(`ok: ${args[0]}\n`);
     process.stdout.write('\ncoupling (in = edges into it, out = edges out of it):\n');
     for (const [sid, c] of Object.entries(result.coupling)) {

@@ -10,7 +10,7 @@
     "architectureSchemaVersion": {
       "type": "string",
       "pattern": "^\\d+\\.\\d+\\.\\d+$",
-      "default": "0.2.0"
+      "default": "0.3.0"
     },
     "id": { "$ref": "#/$defs/id" },
     "name": { "type": "string", "minLength": 1 },
@@ -39,24 +39,37 @@
     },
 
     "system": {
-      "description": "One system: either an existing EventModel document (bottom-up) or a placeholder giving the contract of one not written yet (top-down).",
+      "description": "One system: an existing EventModel document in this repository (by path), a released one in its own repository (by release, since 0.3.0), or a placeholder giving the contract of one not written yet (top-down).",
       "type": "object",
       "required": ["name"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "description": { "type": "string" },
         "document": { "$ref": "#/$defs/documentRef" },
+        "release": { "$ref": "#/$defs/releaseRef" },
         "placeholder": { "$ref": "#/$defs/placeholder" }
       },
       "oneOf": [
         { "type": "object", "required": ["document"] },
+        { "type": "object", "required": ["release"] },
         { "type": "object", "required": ["placeholder"] }
       ],
       "additionalProperties": false
     },
 
+    "releaseRef": {
+      "description": "Since 0.3.0. A system in another repository, named by its EventModel document's id and the release tag of its repository. Tags never move, so a reference always means the same document. Where the repository is stays out of this document: it is a fact about an installation, given to the checker as the installation's own map (scripts/architecture-check.js --systems), so another installation points the same document at its own repositories without editing it. A system named this way is held to its own expectations (the EventModel document's expects) and to stating one for every edge into it.",
+      "type": "object",
+      "required": ["system", "tag"],
+      "properties": {
+        "system": { "$ref": "#/$defs/id" },
+        "tag": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+
     "documentRef": {
-      "description": "Where the system's EventModel document is. A path is relative to this coordinating document's own directory. (Referring to a document in another repository, by id and version, is not settled yet.)",
+      "description": "Where the system's EventModel document is, in this repository. A path is relative to this coordinating document's own directory. A system in another repository is named by release instead (releaseRef, 0.3.0).",
       "type": "object",
       "required": ["path"],
       "properties": {

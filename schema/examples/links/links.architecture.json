@@ -1,0 +1,97 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jamestryand/eventmodelschema/main/schema/architecture.schema.json",
+  "architectureSchemaVersion": "0.3.0",
+  "id": "library-links",
+  "name": "Library: members and lending, each in its own repository",
+  "description": "A worked example of 0.3.0: two systems named by release, never by where their repositories are (installation.systems.json is the installation's own map). Lending states the event it relies on; the check holds the edge to it and it to members' released document.",
+  "systems": {
+    "members": {
+      "name": "Members",
+      "release": {
+        "system": "library-members",
+        "tag": "v1.0.0"
+      }
+    },
+    "lending": {
+      "name": "Lending",
+      "release": {
+        "system": "library-lending",
+        "tag": "v1.0.0"
+      }
+    }
+  },
+  "edges": [
+    {
+      "id": "join",
+      "kind": "external",
+      "shape": "input",
+      "description": "Someone joins at the desk or online.",
+      "to": {
+        "system": "members",
+        "command": "join-member"
+      }
+    },
+    {
+      "id": "member-becomes-borrower",
+      "kind": "internal",
+      "from": {
+        "system": "members",
+        "event": "member-joined",
+        "version": 1
+      },
+      "to": {
+        "system": "lending",
+        "command": "register-borrower"
+      },
+      "targetId": "memberId",
+      "fields": {
+        "borrowerId": "memberId",
+        "branchId": "branchId"
+      },
+      "examples": [
+        {
+          "name": "a member who joins becomes a borrower, and their email stays in members",
+          "given": {
+            "memberId": "m-1",
+            "branchId": "north",
+            "email": "reader@example.org"
+          },
+          "then": {
+            "targetId": "m-1",
+            "fields": {
+              "borrowerId": "m-1",
+              "branchId": "north"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "overdue-reminder",
+      "kind": "external",
+      "shape": "call",
+      "description": "A reminder is sent; whether it was delivered, or the attempt given up, comes back as record-reminder.",
+      "from": {
+        "system": "lending",
+        "event": "loan-overdue",
+        "version": 1
+      },
+      "answers": [
+        {
+          "system": "lending",
+          "command": "record-reminder"
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "joining",
+      "name": "Someone joins and can borrow",
+      "edges": [
+        "join",
+        "member-becomes-borrower"
+      ]
+    }
+  ]
+}
