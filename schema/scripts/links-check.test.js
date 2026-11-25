@@ -43,16 +43,29 @@ function repo(dir, file, doc, tag) {
 
 // The connecting document names both systems by release, so it owns neither: checked alone it is asked only whether
 // each of its links is right. A case about what lending is missing names lending (`judge`), as lending's own check
-// would (hub DESIGN-system-links.md, "How far a check reaches").
+// would (docs/design-notes.md, "A connecting document is a view").
 const LENDING = { judge: 'library-lending' };
 
-function run(mutate, { withMap = true, judge } = {}) {
+// `ownView`: members' repository also holds a view of its own naming members by path, listed by the installation,
+// as a repository's own coordinating document is beside a connecting one. 'same': its working copy is the tag the
+// connecting document names; 'ahead': it has moved on since.
+function run(mutate, { withMap = true, judge, ownView } = {}) {
   const d = docs();
   if (mutate) mutate(d);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'links-check-'));
   try {
     repo(path.join(dir, 'members'), 'members.eventmodel.json', d.members, 'v1.0.0');
     repo(path.join(dir, 'lending'), 'lending.eventmodel.json', d.lending, 'v1.0.0');
+    if (ownView) {
+      fs.writeFileSync(path.join(dir, 'members', 'members.architecture.json'), JSON.stringify({
+        $schema: d.links.$schema, architectureSchemaVersion: '0.3.0', id: 'library-members-own', name: 'Members',
+        systems: { members: { name: 'Members', document: { path: 'members.eventmodel.json' } } } }, null, 2));
+      d.map.views = ['members/members.architecture.json'];
+      if (ownView === 'ahead') {
+        const later = Object.assign({}, d.members, { description: 'Members, as it is now, after v1.0.0.' });
+        fs.writeFileSync(path.join(dir, 'members', 'members.eventmodel.json'), JSON.stringify(later, null, 2) + '\n');
+      }
+    }
     fs.writeFileSync(path.join(dir, 'links.architecture.json'), JSON.stringify(d.links, null, 2));
     fs.writeFileSync(path.join(dir, 'installation.systems.json'), JSON.stringify(d.map, null, 2));
     const options = withMap ? { systems: path.join(dir, 'installation.systems.json') } : {};
@@ -120,7 +133,7 @@ const cases = [
     d.lending.commands['register-borrower'].fields.push({ name: 'since', type: 'date', optional: true });
     edge(d.links, 'member-becomes-borrower').fields.since = 'joinedOn';
   }],
-  // 6.2.0 (AF9 (ii)): the sender's own document says what leaves it
+  // 6.2.0: the sender's own document says what leaves it
   ['a sender named by release that does not say what it publishes', 'public',
     'without the fields it publishes', (d) => {
       delete d.members.events['member-joined'].public.fields;
@@ -159,7 +172,30 @@ for (const [name, rule, phrase, mutate, opts] of cases) {
   }
 }
 
-// AF11: the connecting document checked alone judges no system, so it is not refused for what lending is missing:
+// 0.3.0: one system named at a release in one view and by path in another is one document when they agree, and
+// refused when the working copy has moved on (ratifying the older view with a note is not built yet)
+{
+  const same = run(null, { ownView: 'same' });
+  if (!same.problems.length) {
+    console.log('ok   members by path in its own view and at v1.0.0 here, the same document: passes');
+  } else {
+    failed++;
+    console.log('FAIL members by path and at v1.0.0, the same document, is refused:');
+    for (const p of same.problems) console.log(`     [${p.rule}] ${p.at}: ${p.message}`);
+  }
+  const ahead = run(null, { ownView: 'ahead' }).problems;
+  const hit = ahead.find((p) => p.rule === 'views' && p.message.includes('which differ'));
+  if (hit) {
+    console.log(`ok   members' working copy ahead of v1.0.0: [views] ${hit.message}`);
+  } else {
+    failed++;
+    console.log('FAIL members\' working copy ahead of v1.0.0: wanted [views] "which differ", got:');
+    for (const p of ahead) console.log(`     [${p.rule}] ${p.at}: ${p.message}`);
+    if (!ahead.length) console.log('     nothing refused');
+  }
+}
+
+// 0.3.0: the connecting document checked alone judges no system, so it is not refused for what lending is missing:
 // a correct view need not be the whole picture. Lending's own check (the cases above) is.
 for (const [name, mutate] of [['an expectation no edge carries', uncarried], ['one of a system no view names', elsewhere]]) {
   const { problems } = run(mutate);
@@ -185,5 +221,5 @@ for (const [name, mutate] of [['an expectation no edge carries', uncarried], ['o
   }
 }
 
-console.log(`\n${cases.length + 4 - failed} passed, ${failed} failed`);
+console.log(`\n${cases.length + 6 - failed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;

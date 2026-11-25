@@ -3,7 +3,7 @@
   "architectureSchemaVersion": "0.3.0",
   "id": "shop-downstream",
   "name": "Shop: after the warehouse",
-  "description": "Another view of the shop: what the warehouse picked goes to delivery and to invoicing.",
+  "description": "Another view of the shop: what the warehouse picked goes to delivery and to invoicing, and each invoice to the ledger.",
   "systems": {
     "warehouse": {
       "name": "Warehouse",
@@ -21,6 +21,12 @@
       "name": "Invoicing",
       "document": {
         "path": "invoicing.eventmodel.json"
+      }
+    },
+    "ledger": {
+      "name": "Ledger",
+      "document": {
+        "path": "ledger.eventmodel.json"
       }
     }
   },
@@ -81,6 +87,37 @@
           "given": {
             "orderId": "o-1",
             "parcels": 2
+          },
+          "then": {
+            "targetId": "o-1",
+            "fields": {
+              "orderId": "o-1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invoice-records",
+      "kind": "internal",
+      "from": {
+        "system": "invoicing",
+        "event": "invoice-raised",
+        "version": 1
+      },
+      "to": {
+        "system": "ledger",
+        "command": "record-invoice"
+      },
+      "targetId": "orderId",
+      "fields": {
+        "orderId": "orderId"
+      },
+      "examples": [
+        {
+          "name": "invoice records",
+          "given": {
+            "orderId": "o-1"
           },
           "then": {
             "targetId": "o-1",

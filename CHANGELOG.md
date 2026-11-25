@@ -47,11 +47,13 @@ See `docs/design-notes.md` for the full rationale behind each change.
   everything they depend on; `complete` everything connected to them, each judged once, with every link touching
   them. With nothing named (no document, no `--system`) the check is the whole installation, complete, and every
   system the map lists must be named by some view. New checks: `views` (an edge id is one link with one translation
-  in every view; a system is one document in a run) and `reach`/`complete`. A repository's own coordinating
-  document, checked alone, checks as before.
-- `examples/reach/`: five systems of a shop in two views (orders → payments → warehouse → delivery, and warehouse →
-  invoicing); `npm run test:reach` breaks one thing at a time and holds each reach to refusing exactly what it should
-  see, nested (`check:reach` checks the whole installation).
+  in every view; a system is one document in a run) and `reach`/`complete`. A view that cannot be read, or that
+  names a system it does not hold, is refused whatever is judged; a document another view names that cannot be read
+  is refused only when a link judged needs it. A repository's own coordinating document, checked alone, checks as
+  before.
+- `examples/reach/`: six systems of a shop in two views (orders → payments → warehouse → delivery, and warehouse →
+  invoicing → ledger); `npm run test:reach` breaks one thing at a time and holds each reach to refusing exactly what
+  it should see, nested (`check:reach` checks the whole installation).
 
 ## 6.1.1 — coordinating document 0.2.0: an edge's examples, and the message on the wire
 

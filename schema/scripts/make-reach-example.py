@@ -1,10 +1,12 @@
-"""Writes examples/reach/: five systems of a small shop, in two connecting documents, for how far a check reaches
-(coordinating document 0.3.0; hub thing/venture-overview DESIGN-system-links.md, "How far a check reaches").
+"""Writes examples/reach/: six systems of a small shop, in two connecting documents, for how far a check reaches
+(coordinating document 0.3.0; docs/design-notes.md, "A connecting document is a view").
 
-    orders -> payments -> warehouse -> delivery          (A -> B -> C -> D)
-                                    -> invoicing         (C -> E)
+    orders -> payments -> warehouse -> delivery                  (A -> B -> C -> D)
+                                    -> invoicing -> ledger       (C -> E -> F)
 
-upstream.architecture.json holds the first two links, downstream.architecture.json the last two; the installation's
+The ledger is two steps to the side of delivery, so a complete check of delivery reaches it only by following links
+again and again. upstream.architecture.json holds the first two links, downstream.architecture.json the rest; the
+installation's
 map (installation.systems.json) lists both views. Every system is named by path, and each public event lists the
 fields it publishes (EventModel 6.2.0). The checker's test (scripts/reach-check.test.js) breaks one link at a time
 and holds each reach to refusing exactly what it should see.
@@ -106,7 +108,11 @@ systems = {
         'invoicing', 'Invoicing', 'E: raises an invoice for what the warehouse picked; fed from the warehouse, like '
         'delivery, but not connected to it directly.',
         ('raise-invoice', [field('orderId')], True),
-        ('invoice-raised', [field('orderId', idAttribute=True)], None)),
+        ('invoice-raised', [field('orderId', idAttribute=True)], ['orderId'])),
+    'ledger': system(
+        'ledger', 'Ledger', 'F: records each invoice; two steps to the side of delivery.',
+        ('record-invoice', [field('orderId')], True),
+        ('invoice-recorded', [field('orderId', idAttribute=True)], None)),
 }
 
 
@@ -146,14 +152,17 @@ downstream = {
     'architectureSchemaVersion': '0.3.0',
     'id': 'shop-downstream',
     'name': 'Shop: after the warehouse',
-    'description': 'Another view of the shop: what the warehouse picked goes to delivery and to invoicing.',
-    'systems': {k: ref(k) for k in ('warehouse', 'delivery', 'invoicing')},
+    'description': 'Another view of the shop: what the warehouse picked goes to delivery and to invoicing, and each '
+                   'invoice to the ledger.',
+    'systems': {k: ref(k) for k in ('warehouse', 'delivery', 'invoicing', 'ledger')},
     'edges': [
         link('picked-delivers', 'warehouse', 'order-picked', 'delivery', 'book-delivery',
              {'orderId': 'orderId', 'parcels': 'parcels'}, {'orderId': 'o-1', 'parcels': 2},
              {'orderId': 'o-1', 'parcels': 2}),
         link('picked-invoices', 'warehouse', 'order-picked', 'invoicing', 'raise-invoice', {'orderId': 'orderId'},
              {'orderId': 'o-1', 'parcels': 2}, {'orderId': 'o-1'}),
+        link('invoice-records', 'invoicing', 'invoice-raised', 'ledger', 'record-invoice', {'orderId': 'orderId'},
+             {'orderId': 'o-1'}, {'orderId': 'o-1'}),
     ],
 }
 installation = {

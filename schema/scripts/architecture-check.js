@@ -17,8 +17,7 @@
 // A system named by release is read as its document was at that tag (git show <tag>:<document>). Two views name
 // the same system when they name the same document id.
 //
-// What is checked, and how far it reaches (hub thing/venture-overview DESIGN-system-links.md, "How far a check
-// reaches"). A check answers about what it was given: the document given, and the views the map lists.
+// What is checked, and how far it reaches (docs/design-notes.md, "A connecting document is a view"). A check answers about what it was given: the document given, and the views the map lists.
 //   - The document given: is each of its links right (every one), and do its flows connect. The systems it names by
 //     path (its own) are judged, at the reach asked.
 //   - --system <document id>: that system is judged instead, at the reach asked.
@@ -35,6 +34,7 @@
 // The checks (docs/design-notes.md, "Coordinating documents"):
 //   structure      each view read against architecture.schema.json
 //   document       (1) each system's EventModel document exists and is valid against eventmodeling.schema.json
+//                  (one another view names: when a link judged needs it, or the whole installation is checked)
 //   reference      every system, edge and flow id an edge or flow names exists in its view, once
 //   public         (2, rule 3) an edge uses only events and commands its system marks public, at that version.
 //                  (6.2.0) A public event that lists the fields it publishes lists only its own fields, and an edge
@@ -269,7 +269,7 @@ function check(file, options = {}) {
       for (const m of ajvMessages(validateArchitecture.errors)) refuse('structure', where, m);
       return null;
     }
-    return { file: f, given, label, arch, keys: {} };
+    return { file: f, given, label, arch, keys: {}, unresolved: {} };
   }
   if (file) {
     const v = readView(path.resolve(file), true);
@@ -312,7 +312,10 @@ function check(file, options = {}) {
       } else {
         const got = parseFile(path.resolve(path.dirname(v.file), sys.document.path));
         if (got.problem) {
-          refuse('document', at, `its document ${sys.document.path} ${got.problem}`);
+          // refused at once in the document given; in another view, only once a link judged here needs it
+          const problem = { at, message: `its document ${sys.document.path} ${got.problem}` };
+          if (v.given) refuse('document', problem.at, problem.message);
+          else v.unresolved[key] = problem;
           continue;
         }
         id = got.doc.id;
@@ -414,10 +417,12 @@ function check(file, options = {}) {
       if (v.edgeById[edge.id]) refuse('reference', atIn(v, `edges[${i}]`), `edge id "${edge.id}" is used twice`);
       v.edgeById[edge.id] = edge;
       const at = atIn(v, `edges.${edge.id}`);
+      const keys = [edge.from && edge.from.system, edge.to && edge.to.system, ...(edge.answers || []).map((a) => a.system)];
       links.push({ view: v, edge,
         from: edge.from ? known(edge.from.system, `${at}.from`) : undefined,
         to: edge.to ? known(edge.to.system, `${at}.to`) : undefined,
-        answers: (edge.answers || []).map((a, k) => known(a.system, `${at}.answers[${k}]`)) });
+        answers: (edge.answers || []).map((a, k) => known(a.system, `${at}.answers[${k}]`)),
+        unresolved: keys.filter((k) => k && k in v.unresolved) });
     }
   }
 
@@ -470,8 +475,15 @@ function check(file, options = {}) {
       }
     }
   }
-  const judgedLinks = links.filter((l) => (given && l.view === given) || inSet.has(l.to) ||
+  const judgedLinks = links.filter((l) => nothingNamed || (given && l.view === given) || inSet.has(l.to) ||
     l.answers.some((a) => inSet.has(a)) || (reach === 'complete' && inSet.has(l.from)));
+  // a document another view could not resolve matters only to a link judged here; to the whole installation, always
+  for (const l of judgedLinks) {
+    for (const key of l.unresolved) refuse('document', l.view.unresolved[key].at, l.view.unresolved[key].message);
+  }
+  if (nothingNamed) {
+    for (const v of views) for (const p of Object.values(v.unresolved)) refuse('document', p.at, p.message);
+  }
 
   // the document given names its systems' documents whether or not a link uses them
   if (given) for (const id of Object.values(given.keys)) contractOf(id);

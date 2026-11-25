@@ -22,7 +22,13 @@
           "type": "string",
           "idAttribute": true
         }
-      ]
+      ],
+      "public": {
+        "version": 1,
+        "fields": [
+          "orderId"
+        ]
+      }
     }
   },
   "commands": {

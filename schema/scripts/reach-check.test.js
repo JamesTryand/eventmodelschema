@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// How far a check reaches (coordinating document 0.3.0; hub thing/venture-overview DESIGN-system-links.md, "How far
-// a check reaches"): the checker must be able to fail at each reach, and only where that reach should see.
-// examples/reach/ is five systems in two views, A -> B -> C -> D and C -> E:
+// How far a check reaches (coordinating document 0.3.0; docs/design-notes.md, "A connecting document is a view"):
+// the checker must be able to fail at each reach, and only where that reach should see. examples/reach/ is six
+// systems in two views, A -> B -> C -> D and C -> E -> F:
 //
 //   orders -> payments -> warehouse -> delivery
-//                                   -> invoicing
+//                                   -> invoicing -> ledger
 //
 // Each case breaks one thing and checks delivery (D) at each reach, and the whole installation (nothing named).
 // Each reach must refuse exactly where it should, with the check it names; and for D, a refusal at a shorter reach is
@@ -49,6 +49,15 @@ const DOWN = 'downstream.architecture.json';
 const MAP = 'installation.systems.json';
 const pass = null;
 
+// a second command in a system that no link reaches: only judging that system sees it
+function unsent(doc, command) {
+  const key = doc.swimlanes[0].id;
+  doc.commands[command] = { name: command, aggregate: key, public: { version: 1 },
+    fields: [{ name: 'orderId', type: 'string' }] };
+  doc.slices.push({ id: command, name: command, pattern: 'stateChange', swimlaneId: key, status: 'created',
+    commandId: command, eventIds: [Object.keys(doc.events)[0]], scenarios: [] });
+}
+
 // each case: a name, the break, and per reach of D (then the whole installation) what must happen: pass, or
 // [check, phrase] it must be refused with
 const cases = [
@@ -64,6 +73,19 @@ const cases = [
     d['invoicing.eventmodel.json'].commands['raise-invoice'].fields.push({ name: 'customerId', type: 'string' });
   }, { short: pass, full: pass, complete: ['fields', 'needs "customerId"'],
     installation: ['fields', 'needs "customerId"'] }],
+  ['a document far upstream of D (A) cannot be read', (d) => {
+    delete d['orders.eventmodel.json'];
+  }, { short: pass, full: ['document', 'orders.eventmodel.json does not exist'],
+    complete: ['document', 'orders.eventmodel.json does not exist'],
+    installation: ['document', 'orders.eventmodel.json does not exist'] }],
+  ['a system beside D (E) has a command no link reaches', (d) => {
+    unsent(d['invoicing.eventmodel.json'], 'void-invoice');
+  }, { short: pass, full: pass, complete: ['received', 'command "void-invoice" has no screen or ingress'],
+    installation: ['received', 'command "void-invoice" has no screen or ingress'] }],
+  ['a system two steps to the side of D (F) has a command no link reaches', (d) => {
+    unsent(d['ledger.eventmodel.json'], 'reverse-invoice');
+  }, { short: pass, full: pass, complete: ['received', 'command "reverse-invoice" has no screen or ingress'],
+    installation: ['received', 'command "reverse-invoice" has no screen or ingress'] }],
   ['a system upstream of D (B) is missing the link into it', (d) => {
     d[UP].edges = d[UP].edges.filter((e) => e.id !== 'order-pays');
     d[UP].flows = [];
@@ -127,7 +149,7 @@ function expect(label, problems, want) {
 const judgedWanted = {
   short: [D],
   full: [D, 'shop-warehouse', 'shop-payments', 'shop-orders'],
-  complete: [D, 'shop-warehouse', 'shop-payments', 'shop-invoicing', 'shop-orders'],
+  complete: [D, 'shop-warehouse', 'shop-payments', 'shop-invoicing', 'shop-orders', 'shop-ledger'],
 };
 for (const reach of REACHES) {
   const r = run(null, { reach });
@@ -140,8 +162,8 @@ for (const reach of REACHES) {
 {
   const r = run(null, {});
   if (r.problems.length || r.notes.length) fail('the worked example, the whole installation, is refused:', r.problems);
-  else if (r.judged.length !== 5 || r.reach !== 'complete') fail(`the whole installation judges ${r.judged.join(', ')}`);
-  else ok('the worked example passes, the whole installation (complete, nothing named), judging all five once');
+  else if (r.judged.length !== 6 || r.reach !== 'complete') fail(`the whole installation judges ${r.judged.join(', ')}`);
+  else ok('the worked example passes, the whole installation (complete, nothing named), judging all six once');
 }
 
 for (const [name, mutate, want] of cases) {

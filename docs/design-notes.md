@@ -1960,7 +1960,7 @@ scenario can expect it; an ownership refusal through a read model (`via`) had no
 
 ## v6.2.0 and coordinating document 0.3.0: systems in their own repositories
 
-Decided with the user (hub `thing/venture-overview` `DESIGN-system-links.md`, 2026-11-24 and 25): each system's
+Decided with the user (2026-11-24 and 25): each system's
 document stands alone, and a connecting document, in its own repository, makes them a whole; a system's document may
 list what it needs from another, kept apart from its own events; assumptions are explicit and caught when they drift.
 

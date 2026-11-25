@@ -1,0 +1,57 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jamestryand/eventmodelschema/main/schema/eventmodeling.schema.json",
+  "eventModelingSchemaVersion": "6.2.0",
+  "id": "shop-ledger",
+  "name": "Shop: Ledger",
+  "description": "F: records each invoice; two steps to the side of delivery.",
+  "swimlanes": [
+    {
+      "id": "ledger",
+      "name": "Ledger",
+      "kind": "system"
+    }
+  ],
+  "events": {
+    "invoice-recorded": {
+      "name": "Invoice recorded",
+      "swimlaneId": "ledger",
+      "aggregate": "ledger",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string",
+          "idAttribute": true
+        }
+      ]
+    }
+  },
+  "commands": {
+    "record-invoice": {
+      "name": "Record invoice",
+      "aggregate": "ledger",
+      "fields": [
+        {
+          "name": "orderId",
+          "type": "string"
+        }
+      ],
+      "public": {
+        "version": 1
+      }
+    }
+  },
+  "slices": [
+    {
+      "id": "record-invoice",
+      "name": "Record invoice",
+      "pattern": "stateChange",
+      "swimlaneId": "ledger",
+      "status": "created",
+      "commandId": "record-invoice",
+      "eventIds": [
+        "invoice-recorded"
+      ],
+      "scenarios": []
+    }
+  ]
+}
