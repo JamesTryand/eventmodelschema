@@ -10,7 +10,7 @@
     "architectureSchemaVersion": {
       "type": "string",
       "pattern": "^\\d+\\.\\d+\\.\\d+$",
-      "default": "0.3.0"
+      "default": "0.3.1"
     },
     "id": { "$ref": "#/$defs/id" },
     "name": { "type": "string", "minLength": 1 },
@@ -257,7 +257,7 @@
       "required": ["id", "system", "event", "version", "data"],
       "properties": {
         "id": { "type": "string", "minLength": 1, "description": "The source event's own id: a carrier may drop duplicates by it, and a receiver derives its command's id from it." },
-        "system": { "$ref": "#/$defs/id" },
+        "system": { "$ref": "#/$defs/id", "description": "Since 0.3.1: the sending system's EventModel document id, the name it has in its own document, never the name a view gives it. A sender built from its own document alone knows it, and every view naming the system agrees on it; a receiver turns each view's name for a sender into that id. A placeholder has no document, so no id: an edge from one is not carried until its document exists." },
         "event": { "$ref": "#/$defs/id" },
         "version": { "type": "integer", "minimum": 1, "description": "The event's public version." },
         "data": { "type": "object", "description": "Only the fields the event publishes: those its public marker lists (6.2.0), or else those some internal edge from it maps." },

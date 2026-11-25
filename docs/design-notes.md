@@ -1873,6 +1873,14 @@ store positions, metadata and every field). So it is defined once, here, and eit
 carrier may drop duplicates by its `id` (the source event's id). It names no subject, stream or credential: those are
 surface tooling's, joined to the edge by its id.
 
+**Since 0.3.1, `system` is the sender's document id.** The message names its sender by the id in the sender's own
+document, not by the name a view gives it. Three reasons. The document is the authority on its system, so its name
+comes from there. It is the only name a sender has when it is built from its own document alone (6.2.0: a public
+event lists what it publishes, so a sender needs no view). And views may name one system differently, while the
+checker already treats two views as naming one system when they give the same document id. The field keeps its name:
+elsewhere `system` already holds a document id (a release names its system by it), so one word keeps one meaning and
+the message's shape does not change. A placeholder has no document, so an edge from one is not carried yet.
+
 ## v5.0.0: `targetIdField` — an automation names where its command goes
 
 An automation reacts to an event by sending a command. Which stream the command acts on was not in the document:
