@@ -122,6 +122,12 @@ const cases = [
   ['a flow continuing after an output', 'flow', 'is an output', (d) => {
     d[ARCH].flows[1].edges = ['join', 'welcome-mail', 'member-becomes-borrower'];
   }],
+  // 6.2.0: an expectation stated by a system named by path is held to its origin too (the release-only rules are
+  // in links-check.test.js)
+  ['6.2.0: a stated expectation the sender does not meet, by path', 'expects', 'has no field "branch"', (d) => {
+    d[LENDING].expects = { 'library-members': { writtenAgainst: 'v1.0.0', events: [
+      { event: 'member-joined', version: 1, fields: [{ name: 'branch', type: 'string' }] }] } };
+  }],
 ];
 
 function run(name, mutate) {

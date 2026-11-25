@@ -22,11 +22,11 @@ See `docs/design-notes.md` for the full rationale behind each change.
   `document` (a path in this repository) and `placeholder`. Where its repository is stays out of the document: the
   checker takes the installation's own map (`--systems <file>`) and reads the document as it was at that tag.
 - `architecture-check.js` checks (`release`, `expects`): a system named by release is found through the map and its
-  document at that tag is the system it claims to be; each expectation a system states names a system here, which
-  publishes that event at that version with each relied-on field of the same type, and an edge here carries it;
-  a system never expects from itself; an edge into a system named by release is one it states an expectation for,
-  and reads only the fields listed. An expectation written against another tag is a note, not a refusal. Systems
-  named by path keep the earlier rules: a repository's own coordinating document is unchanged.
+  document at that tag is the system it claims to be. Wherever an expectation is stated, it names a system here,
+  which publishes that event at that version with each relied-on field of the same type, and an edge here carries
+  it; a system never expects from itself. An edge into a system named by release is one it states an expectation
+  for, and reads only the fields listed. An expectation written against another tag is a note, not a refusal. A
+  repository's own coordinating document (systems by path, stating no expectations) checks as before.
 - `examples/links/`: the library's members and lending, each in its own repository; `npm run test:links` builds a
   git repository per system, tags it, and holds each rule to failing when broken.
 

@@ -97,11 +97,12 @@ tag:
 node scripts/architecture-check.js links.architecture.json --systems installation.systems.json
 ```
 
-A system's document may state what it relies on from others in `expects`. For a system named by release, the
-checker refuses an expectation the sender's released document does not meet (the event, its version, each field and
-type), one no edge carries, an edge into it that it states no expectation for, and an edge reading a field its
-expectation does not list; an expectation written against another tag is a note. Systems named by path keep the
-earlier rules.
+A system's document may state what it relies on from others in `expects`. Wherever one is stated, the checker
+refuses an expectation the sender's document does not meet (the event, its version, each field and type) and one no
+edge carries. For a system named by release it also refuses an edge into it that it states no expectation for, and
+an edge reading a field its expectation does not list. An expectation written against another tag is a note. A
+repository's own coordinating document, whose systems are named by path and state no expectations, checks as
+before.
 
 ## Versioning
 

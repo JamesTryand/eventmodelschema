@@ -279,7 +279,7 @@
     },
 
     "expectations": {
-      "description": "Since 6.2.0. What this system expects from other systems: for each, by that system's document id, the public events it relies on and only the fields it uses. It is the receiver's own copy of part of another system's contract, kept apart from this system's events: an expected event has no swimlane or aggregate, and nothing in this system can append it. Empty or absent when the system relies on no other. A document checked alone is never refused for it; a coordinating document that names both systems by release checks it against the other system's released document (scripts/architecture-check.js). A system never expects from itself.",
+      "description": "Since 6.2.0. What this system expects from other systems: for each, by that system's document id, the public events it relies on and only the fields it uses. It is the receiver's own copy of part of another system's contract, kept apart from this system's events: an expected event has no swimlane or aggregate, and nothing in this system can append it. Empty or absent when the system relies on no other. A document checked alone is never refused for it; a coordinating document naming both systems holds it to the other system's document, and to an edge carrying it (scripts/architecture-check.js), and a system it names by release must state one for every edge into it. A system never expects from itself.",
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/id" },
       "additionalProperties": { "$ref": "#/$defs/expectation" }

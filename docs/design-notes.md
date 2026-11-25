@@ -1977,9 +1977,10 @@ document as it was at that tag, and says what does not marry up.
 checker gets each system's checkout from the installation's own map, as the release harness's graph maps repositories,
 so another organisation points the same connecting document at its own repositories without editing it.
 
-**The new rules apply to systems named by release.** A repository's own coordinating document names its systems by
-path, and they move together, so asking each to restate what it expects of the others would add only ceremony. The
-library example and existing coordinating documents check as before. A stated expectation is always checked.
+**Only a system named by release must write its expectations down.** A repository's own coordinating document
+names its systems by path, and they move together, so asking each to restate what it expects of the others would
+add only ceremony: the library example and existing coordinating documents check as before. But a stated
+expectation is always held to its origin, wherever it is stated: an assumption written down is one that can drift.
 
 **A link carries no conditions; the receiver decides, and may record nothing.** Whether a message means anything to
 its receiver depends on the receiver's own state (which products have a feedback form changes over time), which a
