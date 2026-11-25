@@ -2026,3 +2026,8 @@ repository holding it brings it up to date (ratifying never rewrites a view); wh
 the system and is refused. When which is newer cannot be told (diverged histories, a copy, changes on an older
 commit), nothing is guessed: the views are refused.
 
+**A split document carries `expects` in its manifest.** Like `dataSubjects` and `partitioning`, it is a small
+document-wide declaration rather than a registry, so the manifest carries it inline and `split.js`/`join.js` carry it
+across; its shape is checked against `eventmodeling.schema.json` once joined. Without it a split document could not
+state an expectation, and splitting one that did would drop it. `npm run roundtrip` now includes the two systems of
+`examples/links/`, which state an expectation, an empty `then` and published fields.

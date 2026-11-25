@@ -16,7 +16,7 @@
     "test:reach": "node scripts/reach-check.test.js",
     "split": "node scripts/split.js",
     "join": "node scripts/join.js",
-    "roundtrip": "node scripts/roundtrip-check.js examples/order-fulfillment.json && node scripts/roundtrip-check.js examples/minimal.json"
+    "roundtrip": "node scripts/roundtrip-check.js examples/order-fulfillment.json && node scripts/roundtrip-check.js examples/minimal.json && node scripts/roundtrip-check.js examples/links/lending/lending.eventmodel.json && node scripts/roundtrip-check.js examples/links/members/members.eventmodel.json"
   },
   "devDependencies": {
     "ajv-cli": "^5.0.0",

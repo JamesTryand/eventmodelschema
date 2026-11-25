@@ -40,7 +40,8 @@ function main() {
     ...(doc.description !== undefined ? { description: doc.description } : {}),
     swimlanes: doc.swimlanes,
     ...(doc.dataSubjects !== undefined ? { dataSubjects: doc.dataSubjects } : {}),
-    ...(doc.partitioning !== undefined ? { partitioning: doc.partitioning } : {})
+    ...(doc.partitioning !== undefined ? { partitioning: doc.partitioning } : {}),
+    ...(doc.expects !== undefined ? { expects: doc.expects } : {})
   };
 
   const registryPaths = {};

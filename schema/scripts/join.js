@@ -31,7 +31,8 @@ function main() {
     ...(manifest.description !== undefined ? { description: manifest.description } : {}),
     swimlanes: manifest.swimlanes,
     ...(manifest.dataSubjects !== undefined ? { dataSubjects: manifest.dataSubjects } : {}),
-    ...(manifest.partitioning !== undefined ? { partitioning: manifest.partitioning } : {})
+    ...(manifest.partitioning !== undefined ? { partitioning: manifest.partitioning } : {}),
+    ...(manifest.expects !== undefined ? { expects: manifest.expects } : {})
   };
 
   for (const [key, relPath] of Object.entries(manifest.registries || {})) {

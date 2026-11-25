@@ -21,6 +21,8 @@ See `docs/design-notes.md` for the full rationale behind each change.
   may read only those. So the system's own document says what leaves it, personal data included, and its build
   needs no other document. Without the list, what leaves is what the edges from the event map (6.1.0). An outside
   output (an external edge) is the system's own and is not governed by it. Commands' public markers are unchanged.
+- A split document's manifest carries `expects` inline, like `dataSubjects` (`manifest.schema.json`); `split.js` and
+  `join.js` carry it, and `npm run roundtrip` covers documents that state it.
 
 **Additive (coordinating document 0.3.0):**
 - A system may be named **by release**: `"release": { "system": "<document id>", "tag": "<release tag>" }`, beside
