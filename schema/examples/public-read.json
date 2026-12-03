@@ -1,0 +1,81 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jamestryand/eventmodelschema/main/schema/eventmodeling.schema.json",
+  "eventModelingSchemaVersion": "6.3.0",
+  "id": "public-read-example",
+  "name": "Public Read Example",
+  "description": "6.3.0: a read model anyone may read (a rating page's public results), beside one only its operator may. Nothing personal in the public one: a rating and a comment left without a name.",
+  "swimlanes": [
+    { "id": "ratings", "name": "Ratings", "kind": "team" }
+  ],
+  "events": {
+    "rating-left": {
+      "name": "Rating Left",
+      "swimlaneId": "ratings",
+      "fields": [
+        { "name": "ratingId", "type": "string", "idAttribute": true },
+        { "name": "stars", "type": "integer" },
+        { "name": "comment", "type": "string", "optional": true }
+      ]
+    }
+  },
+  "commands": {
+    "leave-rating": {
+      "name": "Leave Rating",
+      "fields": [
+        { "name": "ratingId", "type": "string" },
+        { "name": "stars", "type": "integer" },
+        { "name": "comment", "type": "string", "optional": true }
+      ]
+    }
+  },
+  "readModels": {
+    "results": {
+      "name": "Results",
+      "question": "What did visitors say?",
+      "builtFromEventIds": ["rating-left"],
+      "fields": [
+        { "name": "ratingId", "type": "string", "idAttribute": true },
+        { "name": "stars", "type": "integer" },
+        { "name": "comment", "type": "string", "optional": true }
+      ],
+      "public": true
+    },
+    "moderation": {
+      "name": "Moderation",
+      "question": "Which ratings need a look?",
+      "builtFromEventIds": ["rating-left"],
+      "fields": [
+        { "name": "ratingId", "type": "string", "idAttribute": true },
+        { "name": "stars", "type": "integer" }
+      ],
+      "requiredRole": "operator"
+    }
+  },
+  "screens": {
+    "rating-screen": { "name": "Rate us" },
+    "results-screen": { "name": "Results" }
+  },
+  "slices": [
+    {
+      "id": "leave-rating-slice",
+      "name": "Leave Rating",
+      "pattern": "stateChange",
+      "swimlaneId": "ratings",
+      "status": "created",
+      "screenId": "rating-screen",
+      "commandId": "leave-rating",
+      "eventIds": ["rating-left"],
+      "scenarios": []
+    },
+    {
+      "id": "results-slice",
+      "name": "See Results",
+      "pattern": "stateView",
+      "swimlaneId": "ratings",
+      "status": "created",
+      "screenId": "results-screen",
+      "readModelId": "results",
+      "scenarios": []
+    }
+  ]
+}

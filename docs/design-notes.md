@@ -2039,3 +2039,17 @@ document-wide declaration rather than a registry, so the manifest carries it inl
 across; its shape is checked against `eventmodeling.schema.json` once joined. Without it a split document could not
 state an expectation, and splitting one that did would drop it. `npm run roundtrip` now includes the two systems of
 `examples/links/`, which state an expectation, an empty `then` and published fields.
+
+## v6.3.0: `public` — a read model anyone may read
+
+**Said, not assumed.** A read model that declares no access was left to each generator's default, and defaults move:
+pocketcqrs v0.34.0 made the unsaid case signed-in only, which quietly turned a feedback demo's public results page
+into one that needed a sign-in the next time its functions were regenerated. Anything meant to be read by anyone is
+now declared `"public": true`, so the document says it and every generator keeps it.
+
+**Not with `requiredRole` or `selfAccess`.** Those narrow who may read; `public` opens every row to anyone, so the
+two together would contradict each other, and the schema refuses the pair (`if public then not requiredRole and not
+selfAccess`). A public read model should hold nothing personal: the schema cannot see that, so a generator may warn
+when one carries a `pii` field.
+
+**Additive.** No 6.2.x document says `public`, so each stays valid and means what it meant.

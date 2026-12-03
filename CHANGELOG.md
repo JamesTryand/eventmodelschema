@@ -3,6 +3,14 @@
 Tracks `eventModelingSchemaVersion` releases of `schema/eventmodeling.schema.json`.
 See `docs/design-notes.md` for the full rationale behind each change.
 
+## 6.3.0 — a read model anyone may read
+
+A read model may say `"public": true`: anyone, signed in or not, may read every row. Before, a read model that said
+nothing about access was left to a generator's default, and a page meant to be public (a feedback demo's results)
+depended on a default that changed between generator versions (pocketcqrs v0.34.0 made the unsaid case signed-in only).
+Now it is said, so regenerating keeps it. It cannot be combined with `requiredRole` or `selfAccess`, which narrow who
+may read; nothing personal belongs in a public read model. Additive: every 6.2.x document is a 6.3.0 document.
+
 ## 6.2.1 — coordinating document 0.3.1: a message names its sender by its document id
 
 The EventModel schema is unchanged at 6.2.0; `architecture.schema.json` goes to 0.3.1.
