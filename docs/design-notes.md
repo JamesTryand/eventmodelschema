@@ -2053,3 +2053,22 @@ selfAccess`). A public read model should hold nothing personal: the schema canno
 when one carries a `pii` field.
 
 **Additive.** No 6.2.x document says `public`, so each stays valid and means what it meant.
+
+## v6.4.0: `set` copies a field of the state or the command
+
+**Problem.** A generated decision filled an event from two places only: the command's fields of the same name, and
+`set`'s literals. A decision is `decide(command, state) -> events`, but the state could choose which events and refuse,
+never fill them. So whenever an event had to carry what the aggregate already knew (an entitlement telling its offering
+that access stopped names the offering it holds; a record asking an outside system about the checkout it keeps names
+that checkout), the event was written by hand, and the model stopped describing it. A field could not be renamed either:
+an event that names a command's `checkoutId` as `askedFor` needed code.
+
+**A copy, nothing more.** A value in `set` may now be `{"state": name}` or `{"command": name}`, the same object form a
+refusal's operand already uses. It copies the value as folded before the command (the state the conditions read) or as
+sent. No arithmetic and no expressions: what is calculated is still written by hand (3.12.0's `"hand"`).
+
+**Unset stays unset.** A state field that no event has set leaves the event field unset, as a refusal treats unset as
+its own value. A generator checks at import that the named field exists on the aggregate's events or on the command,
+with the event field's type.
+
+**Additive.** No 6.3.0 document has an object in `set`, so each stays valid and means what it meant.

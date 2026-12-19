@@ -3,6 +3,16 @@
 Tracks `eventModelingSchemaVersion` releases of `schema/eventmodeling.schema.json`.
 See `docs/design-notes.md` for the full rationale behind each change.
 
+## 6.4.0 — an outcome's `set` copies a field of the state or the command
+
+An alternative's `set` may give an event field the value of a field of the aggregate's own state, as folded before the
+command (`{"state": "label"}`), or of the command (`{"command": "carrier"}`), as well as a literal. Before, an event
+was filled only from the command's fields of the same name and from literals, so a decision whose event needed something
+the aggregate already held (the offering an entitlement is for, the processor's checkout a record keeps) had to be
+written by hand, and a command field could not appear under another name. Copies only, no expressions; a state field no
+event has set leaves the event field unset. Additive: every 6.3.0 document is a 6.4.0 document. Example:
+`schema/examples/outcome-copies.json`.
+
 ## 6.3.0 — a read model anyone may read
 
 A read model may say `"public": true`: anyone, signed in or not, may read every row. Before, a read model that said
