@@ -3,6 +3,11 @@
 Tracks `eventModelingSchemaVersion` releases of `schema/eventmodeling.schema.json`.
 See `docs/design-notes.md` for the full rationale behind each change.
 
+## Unreleased
+
+- The two READMEs give the coordinating document's version as 0.4.0 (they said 0.3.0 and 0.1.0; 6.4.2 was tagged
+  with them).
+
 ## 6.4.2 — coordinating document 0.4.0: a link carries the sender's stream position; a target id may join several fields
 
 The EventModel schema is unchanged at 6.4.1; `architecture.schema.json` goes to 0.4.0. Additive: every 0.3.1 document

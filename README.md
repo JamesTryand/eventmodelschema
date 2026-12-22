@@ -82,7 +82,7 @@ main additions are:
 - **4.1.0:** `when.role` on a command scenario: the role its actor holds, so a scenario can show a
   role's bypass, or a role being refused.
 - **4.2.0:** `public` on an event or command, at a version: what another system may use. With it, a second
-  schema, `architecture.schema.json` (0.1.0): the **coordinating document** for systems that work together,
+  schema, `architecture.schema.json` (0.4.0 since 6.4.2): the **coordinating document** for systems that work together,
   and its checker (below).
 - **5.0.0 (breaking):** `targetIdField` on every automation started by an event: the trigger's field whose
   value is the stream its command acts on. Before, each generator derived the stream, and could not reach an

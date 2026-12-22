@@ -72,7 +72,7 @@ by swimlane, by pattern-role) without any tooling changes.
 
 `architecture.schema.json` describes several systems working together: each system's EventModel document (or a
 placeholder for one not written yet), the edges between them and across the edge of the whole, and named flows. It
-has its own version, `architectureSchemaVersion` (0.3.0). The schema checks structure; the checker checks the rest:
+has its own version, `architectureSchemaVersion` (0.4.0 since 6.4.2). The schema checks structure; the checker checks the rest:
 
 ```sh
 node scripts/architecture-check.js examples/architecture/library.architecture.json        # or --json
