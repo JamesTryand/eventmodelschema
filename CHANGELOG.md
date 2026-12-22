@@ -23,6 +23,11 @@ is a 0.4.0 document, and an edge that uses neither addition translates exactly a
 - **`edgeExample.sequence`:** the position an example's source event has, given exactly when its edge derives one.
 - `architecture-check.js` checks all of it (`fields`, `examples`; two views of one link must derive the same
   fields), and its test has two variants that must pass and ten breaks that must be refused.
+- **order-fulfillment's place-order scenario (both layouts) names no `orderId`.** Its command carries none and the
+  scenario gives no stream, so no generated code can write the one it named: a scenario says only what can be
+  generated (6.4.1). Found by dotnetcqrs 0.56.0's verify, which now compares a command scenario's event data with what
+  the generated code writes, as pocketcqrs v0.38.0's does (pocketcqrs cannot apply this example: it declares
+  partitioning).
 
 Why: a backend's statement of a plan's use is kept on a stream per plan, dimension and month, and newer statements
 replace older ones. The sender's model can make neither the ordering number nor the one id; a hand-written hook in each
