@@ -3,6 +3,31 @@
 Tracks `eventModelingSchemaVersion` releases of `schema/eventmodeling.schema.json`.
 See `docs/design-notes.md` for the full rationale behind each change.
 
+## 6.4.2 — coordinating document 0.4.0: a link carries the sender's stream position; a target id may join several fields
+
+The EventModel schema is unchanged at 6.4.1; `architecture.schema.json` goes to 0.4.0. Additive: every 0.3.1 document
+is a 0.4.0 document, and an edge that uses neither addition translates exactly as before.
+
+- **`edgeMessage.sequence`:** the source event's position in its own stream (its aggregate instance's, 1 for the
+  first; never the store's). A receiver can then tell a sender's newer statement from an older or repeated one, which
+  a carrier's order cannot promise. A sender on an older runtime leaves it out; a receiver whose edge needs it keeps
+  such a message as a dead letter, never sending the command without it.
+- **`edge.derived`:** command fields (keys) that take a value the edge makes rather than a field of the event:
+  `"sequence"` (an integer field) or `"targetId"` (a string field: the target id, for a command that keeps the id
+  it is sent to). A field is mapped or derived, never both, and a derived field counts as mapped for the required
+  fields check.
+- **A target id of several fields is translated.** Each value is written as one field's is (a string as it is, a
+  number plainly), with `%` written `%25` and `:` written `%3A`, and the values are joined by `:` in the order
+  `targetId` lists them, so two different sets of values never make one id. A value missing or empty in any of them
+  leaves no target. One field is unchanged: its value, unescaped.
+- **`edgeExample.sequence`:** the position an example's source event has, given exactly when its edge derives one.
+- `architecture-check.js` checks all of it (`fields`, `examples`; two views of one link must derive the same
+  fields), and its test has two variants that must pass and ten breaks that must be refused.
+
+Why: a backend's statement of a plan's use is kept on a stream per plan, dimension and month, and newer statements
+replace older ones. The sender's model can make neither the ordering number nor the one id; a hand-written hook in each
+backend could, at the cost of more hand code (the hub's QUESTIONS GI1; the user chose the framework, 2026-12-22).
+
 ## 6.4.1 — a scenario says unset with null; three examples say only what can be generated
 
 No structural change: every 6.4.0 document is a 6.4.1 document.

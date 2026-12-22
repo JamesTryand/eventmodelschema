@@ -1865,7 +1865,7 @@ nothing made a translation from it, so the one real edge was carried by hand. 0.
 exactly. The checker runs them, and so does each generator against the translation it makes. That keeps three
 implementations (the checker's, pocketcqrs's and dotnetcqrs's) from drifting. A field the edge does not map belongs in
 `given` when it matters: the example then proves it does not cross. A target id made of several fields is not
-translated yet, so the checker refuses an example on one.
+translated yet, so the checker refuses an example on one. (Since 0.4.0 it is: see "Coordinating document 0.4.0".)
 
 **`edgeMessage`.** A sender publishes each public event an internal edge starts from, at its public version, with
 only the fields some edge from it maps. That is a public message, not either runtime's own event record (which carries
@@ -1880,6 +1880,25 @@ event lists what it publishes, so a sender needs no view). And views may name on
 checker already treats two views as naming one system when they give the same document id. The field keeps its name:
 elsewhere `system` already holds a document id (a release names its system by it), so one word keeps one meaning and
 the message's shape does not change. A placeholder has no document, so an edge from one is not carried yet.
+
+## Coordinating document 0.4.0: the sender's position, and a target id of several fields
+
+A backend states a plan's use as it changes, and the plan's seller keeps it on a stream per plan, dimension and month,
+replacing an older statement with a newer one. Two things were missing for a link to carry that.
+
+**Which statement is newer.** A carrier may deliver late or twice, so the receiver needs a number that orders the
+sender's statements. The sender's model cannot make one: an outcome copies fields, it does not count. Every runtime
+already has one: the event's position in its own stream, which only grows. So the message carries it (`sequence`),
+and an edge may put it into a command field (`derived`). It is the stream's position, never the store's: a store's
+position changes when events are copied between stores, a stream's does not. A message from a sender too old to carry
+it is kept as a dead letter rather than translated without it, since a missing order would let an old count win.
+
+**One id from several fields.** The schema has allowed `targetId` to list several fields since 0.1.0, but nothing
+translated it. The values are joined by `:`, each with `%` and `:` escaped, so `a:b` + `c` and `a` + `b:c` never
+make one id; one field stays unescaped, so no edge in use changes. A command that keeps the id it is sent to (a read
+model keyed by it, say) takes it as a derived field, as the sequence is taken: there is no event field to map it from.
+
+Rejected: literals in an edge (`"kind": "feedback"`). A fact the receiver needs is the sender's to state, in its event.
 
 ## v5.0.0: `targetIdField` — an automation names where its command goes
 

@@ -10,7 +10,7 @@
     "architectureSchemaVersion": {
       "type": "string",
       "pattern": "^\\d+\\.\\d+\\.\\d+$",
-      "default": "0.3.1"
+      "default": "0.4.0"
     },
     "id": { "$ref": "#/$defs/id" },
     "name": { "type": "string", "minLength": 1 },
@@ -180,7 +180,7 @@
           "minItems": 1
         },
         "targetId": {
-          "description": "Rule 2: the source event's field(s) the command's target id is derived from, so a redelivered event reaches the same target.",
+          "description": "Rule 2: the source event's field(s) the command's target id is derived from, so a redelivered event reaches the same target. One field: its value, a string as it is or a number written plainly. Since 0.4.0, several fields: each one's value written so, with % written %25 and : written %3A, joined by : in the order listed (so two different sets of values never make one id). A value missing or empty in any of them leaves no target, and the command is dropped.",
           "anyOf": [
             { "type": "string", "minLength": 1 },
             { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1, "uniqueItems": true }
@@ -190,6 +190,11 @@
           "description": "Rule 1, the receiver's translation: each command field (key) and the source event field it takes its value from.",
           "type": "object",
           "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "derived": {
+          "description": "Since 0.4.0, internal edges only: command fields (keys) that take a value the edge itself makes rather than a field of the event. targetId: the target id made from targetId's field(s), one field's value or several joined, for a command that keeps the id it is sent to; the command field is a string. sequence: the source event's position in its own stream (the edge message's sequence), so a receiver can tell a sender's newer statement from an older or repeated one; the command field is an integer. A field is either mapped (fields) or derived, never both.",
+          "type": "object",
+          "additionalProperties": { "enum": ["targetId", "sequence"] }
         },
         "examples": {
           "description": "Since 0.2.0, internal edges only: the edge's test. Each gives a source event's data and the command it must become. The checker and each generator run them against the translation, so they cannot disagree. A field of the event no edge maps (personal data, say) belongs in given: the example then proves it does not cross.",
@@ -212,7 +217,7 @@
           "then": {
             "type": "object",
             "required": ["shape"],
-            "not": { "anyOf": [ { "required": ["targetId"] }, { "required": ["fields"] }, { "required": ["examples"] } ] }
+            "not": { "anyOf": [ { "required": ["targetId"] }, { "required": ["fields"] }, { "required": ["derived"] }, { "required": ["examples"] } ] }
           }
         },
         {
@@ -238,6 +243,7 @@
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "given": { "type": "object", "description": "The source event's data, as its system records it." },
+        "sequence": { "type": "integer", "minimum": 1, "description": "Since 0.4.0: the source event's position in its own stream, for an edge that derives it (derived: sequence)." },
         "then": {
           "type": "object",
           "required": ["targetId", "fields"],
@@ -261,7 +267,8 @@
         "event": { "$ref": "#/$defs/id" },
         "version": { "type": "integer", "minimum": 1, "description": "The event's public version." },
         "data": { "type": "object", "description": "Only the fields the event publishes: those its public marker lists (6.2.0), or else those some internal edge from it maps." },
-        "correlationId": { "type": "string", "minLength": 1 }
+        "correlationId": { "type": "string", "minLength": 1 },
+        "sequence": { "type": "integer", "minimum": 1, "description": "Since 0.4.0: the source event's position in its own stream (1 for a stream's first event): its aggregate instance's, never the store's. A sender on an older runtime leaves it out; a receiver whose edge derives it does not translate such a message and keeps it as a dead letter, never sending the command without it." }
       },
       "additionalProperties": false
     },

@@ -41,7 +41,8 @@
 //                  from it reads only those; a system named by release lists them for each event an edge uses.
 //   target-id      (3, rule 2) an internal edge's targetId names fields of the source event
 //   fields         (4, rule 1) every mapped field exists on both sides with the same type, and every required
-//                  field of the receiving command is mapped
+//                  field of the receiving command is mapped. (0.4.0) A derived field is a field of the command, of
+//                  the type it takes (the target id a string, the sequence an integer), and is not mapped as well
 //   personal-data  (5, rule 4) a personal field crosses only into a system that declares governed erasure,
 //                  and into a field marked personal there too
 //   flow           (7) each flow's edges connect in order
@@ -49,7 +50,8 @@
 //                  another system: its command is public, and an internal edge in a view read ends at it
 //   examples       (0.2.0) each internal edge's examples hold: the sender publishes only the fields its public marker
 //                  lists (6.2.0), or else those some edge from that event maps (the edgeMessage), and the
-//                  translation of what it publishes is exactly `then`
+//                  translation of what it publishes is exactly `then`. (0.4.0) An example gives a sequence exactly
+//                  when its edge derives one
 //   release        (0.3.0) a system named by release is found through the map, and its document at that tag is the
 //                  system it claims to be (its id)
 //   expects        (0.3.0, EventModel 6.2.0) an expectation matches its origin's document: that event at that version,
@@ -232,24 +234,59 @@ function published(edges, from, ev) {
   return names;
 }
 
+// (0.4.0) One value of a target id of several fields: a string as it is, a number written plainly; anything else,
+// or an empty string, is none.
+function targetPart(v) {
+  if (typeof v === 'string') return v === '' ? null : v;
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  return null;
+}
+
+// (0.4.0) A target id of several fields: each value with % written %25 and : written %3A, joined by : in the order
+// the edge lists them, so two different sets of values never make one id.
+function joinTarget(parts) {
+  return parts.map((p) => p.replace(/%/g, '%25').replace(/:/g, '%3A')).join(':');
+}
+
 // One edge's translation of a source event's data, as a receiver makes it: only what the sender published reaches
-// it. Generators implement exactly this; the examples hold them to it.
-function translate(edge, publishedNames, given) {
+// it. Generators implement exactly this; the examples hold them to it. `sequence` is the source event's position in
+// its stream (0.4.0), which the message carries beside the data.
+function translate(edge, publishedNames, given, sequence) {
   const sent = {};
   for (const [k, v] of Object.entries(given)) if (publishedNames.has(k)) sent[k] = v;
   const targets = [].concat(edge.targetId);
-  if (targets.length !== 1) {
-    return { problem: 'a target id made of several fields is not translated yet: name one field' };
-  }
-  const id = sent[targets[0]];
-  if (id === undefined || id === null || id === '') {
-    return { problem: `"${targets[0]}" is empty, so the command has no target and is dropped` };
+  let targetId;
+  if (targets.length === 1) {
+    const id = sent[targets[0]];
+    if (id === undefined || id === null || id === '') {
+      return { problem: `"${targets[0]}" is empty, so the command has no target and is dropped` };
+    }
+    targetId = String(id);
+  } else {
+    const parts = [];
+    for (const t of targets) {
+      const p = targetPart(sent[t]);
+      if (p === null) return { problem: `"${t}" is empty, so the command has no target and is dropped` };
+      parts.push(p);
+    }
+    targetId = joinTarget(parts);
   }
   const fields = {};
   for (const [cmdField, evField] of Object.entries(edge.fields)) {
     if (evField in sent) fields[cmdField] = sent[evField];
   }
-  return { targetId: String(id), fields };
+  for (const [cmdField, what] of Object.entries(edge.derived || {})) {
+    if (what === 'targetId') {
+      fields[cmdField] = targetId;
+    } else if (what === 'sequence') {
+      if (!Number.isInteger(sequence) || sequence < 1) {
+        return { problem: `the message carries no sequence, which "${cmdField}" takes: it is kept as a dead letter, ` +
+          'never sent without it' };
+      }
+      fields[cmdField] = sequence;
+    }
+  }
+  return { targetId, fields };
 }
 
 function sorted(obj) {
@@ -828,8 +865,27 @@ function check(file, options = {}) {
         }
       }
     }
+    // (0.4.0) the fields the edge derives: the target id it makes, the source event's position in its stream
+    const derived = edge.derived || {};
+    for (const [cmdField, what] of Object.entries(derived)) {
+      const into = fieldNamed(cmd.fields, cmdField);
+      const dat = `${at}.derived.${cmdField}`;
+      const named = what === 'sequence' ? 'the sequence' : 'the target id';
+      if (!into) {
+        refuse('fields', dat, `command "${edge.to.command}" has no field "${cmdField}"`);
+        continue;
+      }
+      if (cmdField in edge.fields) {
+        refuse('fields', dat, `"${cmdField}" is both mapped from "${edge.fields[cmdField]}" and derived from ${named}`);
+      }
+      const type = what === 'sequence' ? 'integer' : 'string';
+      if (into.type !== type || (into.cardinality || 'single') !== 'single') {
+        refuse('fields', dat, `"${cmdField}" is ${into.cardinality && into.cardinality !== 'single' ? `${into.cardinality} ` : ''}` +
+          `${into.type}, but ${named} is one ${type}`);
+      }
+    }
     for (const f of cmd.fields) {
-      if (!f.optional && !(f.name in edge.fields)) {
+      if (!f.optional && !(f.name in edge.fields) && !(f.name in derived)) {
         refuse('fields', `${at}.fields`, `command "${edge.to.command}" needs "${f.name}", which the edge ` +
           'does not map');
       }
@@ -842,7 +898,11 @@ function check(file, options = {}) {
         if (!fieldNamed(ev.fields, name)) refuse('examples', eat, `given has "${name}", which is not a field of ` +
           `event "${edge.from.event}"`);
       }
-      const r = translate(edge, publishedOf(l.from, edge.from.event, edge.from.version, ev), ex.given);
+      const derivesSequence = Object.values(derived).includes('sequence');
+      if (ex.sequence !== undefined && !derivesSequence) {
+        refuse('examples', eat, 'gives a sequence, which the edge does not derive');
+      }
+      const r = translate(edge, publishedOf(l.from, edge.from.event, edge.from.version, ev), ex.given, ex.sequence);
       if (r.problem) {
         refuse('examples', eat, r.problem);
         continue;
@@ -908,7 +968,8 @@ function check(file, options = {}) {
     from: l.edge.from ? [l.from, l.edge.from.event, l.edge.from.version] : null,
     to: l.edge.to ? [l.to, l.edge.to.command] : null,
     answers: (l.edge.answers || []).map((a, i) => [l.answers[i], a.command]) });
-  const translationOf = (l) => JSON.stringify([[].concat(l.edge.targetId || []), sorted(l.edge.fields)]);
+  const translationOf = (l) => JSON.stringify([[].concat(l.edge.targetId || []), sorted(l.edge.fields),
+    sorted(l.edge.derived)]);
   for (const l of judgedLinks) {
     for (const m of links) {
       if (m.view === l.view || m.edge.id !== l.edge.id) continue;
@@ -1056,7 +1117,7 @@ function main(argv) {
   return result.problems.length ? 1 : 0;
 }
 
-module.exports = { check, translate, published };
+module.exports = { check, translate, published, joinTarget };
 
 if (require.main === module) {
   process.exitCode = main(process.argv.slice(2));

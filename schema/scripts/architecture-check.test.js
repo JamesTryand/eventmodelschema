@@ -19,6 +19,30 @@ const read = (dir, f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
 const edge = (arch, id) => arch.edges.find((e) => e.id === id);
 const field = (fields, name) => fields.find((f) => f.name === name);
 
+// 0.4.0: member-becomes-borrower with a target id of several fields, joined, and the two values an edge derives: the
+// joined id into borrowerId, and the source event's position in its stream into a new field
+const derivedEdge = (d) => {
+  d[LENDING].commands['register-borrower'].fields.push({ name: 'joinedAt', type: 'integer', optional: true });
+  const e = edge(d[ARCH], 'member-becomes-borrower');
+  e.targetId = ['branchId', 'memberId'];
+  delete e.fields.borrowerId;
+  e.derived = { borrowerId: 'targetId', joinedAt: 'sequence' };
+  e.examples[0].sequence = 4;
+  e.examples[0].then = { targetId: 'north:m-1', fields: { borrowerId: 'north:m-1', branchId: 'north', joinedAt: 4 } };
+  return e;
+};
+
+// variants that must pass, as the worked example does
+const passes = [
+  ['0.4.0: a target id of several fields, joined, and the fields an edge derives', derivedEdge],
+  ['0.4.0: a value holding the separator or the escape is written so it cannot collide', (d) => {
+    const e = derivedEdge(d);
+    e.examples[0].given.memberId = 'm:1%';
+    e.examples[0].then.targetId = 'north:m%3A1%25';
+    e.examples[0].then.fields.borrowerId = 'north:m%3A1%25';
+  }],
+];
+
 // each case: a name, the check that must refuse it, a phrase its message must hold, and the break
 const cases = [
   ['a carrier named on an edge (decision 0033)', 'structure', 'queue', (d) => {
@@ -136,6 +160,43 @@ const cases = [
     'the edge reads "branchId", which "members" does not publish', (d) => {
       d[MEMBERS].events['member-joined'].public.fields = ['memberId'];
     }],
+  ['0.4.0: an example with no sequence, on an edge deriving one', 'examples', 'carries no sequence', (d) => {
+    delete derivedEdge(d).examples[0].sequence;
+  }],
+  ['0.4.0: an example giving a sequence the edge does not derive', 'examples', 'does not derive', (d) => {
+    edge(d[ARCH], 'member-becomes-borrower').examples[0].sequence = 2;
+  }],
+  ['0.4.0: a joined target id with an empty value', 'examples', '"branchId" is empty, so the command has no target',
+    (d) => {
+      derivedEdge(d).examples[0].given.branchId = '';
+    }],
+  ['0.4.0: a joined target id expected with its separator unescaped', 'examples',
+    'the target id is "north:m%3A1", not "north:m:1"', (d) => {
+      const ex = derivedEdge(d).examples[0];
+      ex.given.memberId = 'm:1';
+      ex.then.targetId = 'north:m:1';
+      ex.then.fields.borrowerId = 'north:m:1';
+    }],
+  ['0.4.0: a derived field the command lacks', 'fields', 'has no field "position"', (d) => {
+    derivedEdge(d).derived.position = 'sequence';
+  }],
+  ['0.4.0: a field both mapped and derived', 'fields', 'is both mapped from "memberId" and derived', (d) => {
+    derivedEdge(d).fields.borrowerId = 'memberId';
+  }],
+  ['0.4.0: the sequence into a text field', 'fields', 'but the sequence is one integer', (d) => {
+    const e = derivedEdge(d);
+    delete e.fields.branchId;
+    e.derived.branchId = 'sequence';
+  }],
+  ['0.4.0: the target id into a number field', 'fields', 'but the target id is one string', (d) => {
+    derivedEdge(d).derived.joinedAt = 'targetId';
+  }],
+  ['0.4.0: a derived value that is neither', 'structure', 'must be equal to one of the allowed values', (d) => {
+    derivedEdge(d).derived.borrowerId = 'position';
+  }],
+  ['0.4.0: derived fields on an external edge', 'structure', 'must NOT be valid', (d) => {
+    edge(d[ARCH], 'join').derived = { memberId: 'sequence' };
+  }],
 ];
 
 function run(name, mutate) {
@@ -159,6 +220,16 @@ if (base.length) {
 } else {
   console.log('ok   the worked example passes');
 }
+for (const [name, mutate] of passes) {
+  const problems = run(name, mutate);
+  if (problems.length) {
+    failed++;
+    console.log(`FAIL ${name}: refused`);
+    for (const p of problems) console.log(`     [${p.rule}] ${p.at}: ${p.message}`);
+  } else {
+    console.log(`ok   ${name}: passes`);
+  }
+}
 for (const [name, rule, phrase, mutate] of cases) {
   const problems = run(name, mutate);
   const hit = problems.find((p) => p.rule === rule && p.message.includes(phrase));
@@ -171,5 +242,5 @@ for (const [name, rule, phrase, mutate] of cases) {
     if (!problems.length) console.log('     nothing refused');
   }
 }
-console.log(`\n${cases.length + 1 - failed} passed, ${failed} failed`);
+console.log(`\n${cases.length + passes.length + 1 - failed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;
