@@ -5,8 +5,8 @@ See `docs/design-notes.md` for the full rationale behind each change.
 
 ## Unreleased
 
-- The two READMEs give the coordinating document's version as 0.4.0 (they said 0.3.0 and 0.1.0; 6.4.2 was tagged
-  with them).
+- `schema/README.md` gives the coordinating document's version as 0.4.0 (it said 0.3.0; 6.4.2 was tagged with it).
+  The root README's 4.2.0 history line says 0.1.0 again, as it was then (an earlier fix here wrongly changed it).
 
 ## 6.4.2 — coordinating document 0.4.0: a link carries the sender's stream position; a target id may join several fields
 
