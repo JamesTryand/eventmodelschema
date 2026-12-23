@@ -1016,13 +1016,15 @@ function check(file, options = {}) {
     }
   }
 
-  // (0.5.0) a note of the document given is pinned to something in it
-  for (const [id, h] of Object.entries(given.arch.hotspots || {})) {
-    const { kind, id: target } = h.target;
-    const there = kind === 'system' ? !!given.arch.systems[target]
-      : kind === 'edge' ? !!given.edgeById[target]
-        : (given.arch.flows || []).some((f) => f.id === target);
-    if (!there) refuse('reference', atIn(given, `hotspots.${id}`), `${kind} "${target}" is not in this document`);
+  // (0.5.0) a note is pinned to something in its own view: the same views as for flows
+  for (const v of flowViews) {
+    for (const [id, h] of Object.entries(v.arch.hotspots || {})) {
+      const { kind, id: target } = h.target;
+      const there = kind === 'system' ? !!v.arch.systems[target]
+        : kind === 'edge' ? !!v.edgeById[target]
+          : (v.arch.flows || []).some((f) => f.id === target);
+      if (!there) refuse('reference', atIn(v, `hotspots.${id}`), `${kind} "${target}" is not in this document`);
+    }
   }
 
   // (0.3.0) each stale view: ratified when its links to the system, judged here, hold against the newer document.
