@@ -2091,3 +2091,28 @@ its own value. A generator checks at import that the named field exists on the a
 with the event field's type.
 
 **Additive.** No 6.3.0 document has an object in `set`, so each stays valid and means what it meant.
+
+## v6.5.0: questions, and notes that record a decision
+
+**Problem.** A model is drawn before everything in it is known. A hotspot could be pinned between two steps, but nothing
+could wait for it and no event could take its place, so the steps after the unknown part could not be written at all.
+And a decision ("nothing uses this event, on purpose") had nowhere to go that a checker could find, so it was asked again
+or, worse, forgotten.
+
+**A question is a message of its own.** Its id stands where an event's would, in the two places that read events: what
+starts an automation, and what a read model is built from. Nothing records it, so it is never in a command slice's
+events. The alternative, a "question" label on a hotspot, was smaller but left the later steps unwritable.
+
+**Left out, not stubbed.** A generator leaves out each automation an open question starts, even one that other events
+start too, and says so. The refusal is at release (a check with open questions fails when asked to stand for a
+release), never in running code: a half-finished flow must not reach someone who has already paid.
+
+**Answered by events, and kept.** `replacedBy` names the events that took its place. The question stays as a record, and
+naming it anywhere is then an error, so an answered question cannot go on holding a step back.
+
+**Notes stay free text.** No tool acts on what a note says. What a checker may read is beside the text: which kinds of
+finding it `settles` about its target, and when it was `decided`. The kinds are the checker's own names, not listed here.
+A different kind of finding about the same thing is still reported.
+
+**The coordinating document** gets notes, not questions: a placeholder system already stands for messages that are known
+in a system not written yet. When the messages themselves are not known, the question is in the model that waits.

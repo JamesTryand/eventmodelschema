@@ -17,7 +17,8 @@ const REGISTRY_KEYS = [
   "ingresses",
   "outputs",
   "automations",
-  "hotspots"
+  "hotspots",
+  "questions"
 ];
 
 function main() {

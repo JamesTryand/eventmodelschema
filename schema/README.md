@@ -72,7 +72,7 @@ by swimlane, by pattern-role) without any tooling changes.
 
 `architecture.schema.json` describes several systems working together: each system's EventModel document (or a
 placeholder for one not written yet), the edges between them and across the edge of the whole, and named flows. It
-has its own version, `architectureSchemaVersion` (0.4.0 since 6.4.2). The schema checks structure; the checker checks the rest:
+has its own version, `architectureSchemaVersion` (0.5.0 since 6.5.0). The schema checks structure; the checker checks the rest:
 
 ```sh
 node scripts/architecture-check.js examples/architecture/library.architecture.json        # or --json
@@ -127,7 +127,7 @@ document per run; two views that give one edge id two different links or transla
 ## Versioning
 
 `eventModelingSchemaVersion` in each document is a semver string; current is
-`"6.2.0"`. Bump the major for a breaking change (one that could invalidate
+`"6.5.0"`. Bump the major for a breaking change (one that could invalidate
 existing documents), the minor for an additive one — see `../CHANGELOG.md` for
 what changed at each version.
 

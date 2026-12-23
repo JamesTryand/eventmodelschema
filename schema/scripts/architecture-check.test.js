@@ -41,10 +41,17 @@ const passes = [
     e.examples[0].then.targetId = 'north:m%3A1%25';
     e.examples[0].then.fields.borrowerId = 'north:m%3A1%25';
   }],
+  ['0.5.0: a note on a system, an edge and a flow', (d) => {
+    const on = (kind, id) => ({ note: 'On purpose.', target: { kind, id }, resolved: true, decided: '2026-12-23' });
+    d[ARCH].hotspots = { a: on('system', 'lending'), b: on('edge', 'member-becomes-borrower'), c: on('flow', d[ARCH].flows[0].id) };
+  }],
 ];
 
 // each case: a name, the check that must refuse it, a phrase its message must hold, and the break
 const cases = [
+  ['a note pinned to an edge that is not there', 'reference', 'edge "nowhere" is not in this document', (d) => {
+    d[ARCH].hotspots = { a: { note: 'On purpose.', target: { kind: 'edge', id: 'nowhere' } } };
+  }],
   ['a carrier named on an edge (decision 0033)', 'structure', 'queue', (d) => {
     edge(d[ARCH], 'welcome-mail').queue = 'mail-out';
   }],
