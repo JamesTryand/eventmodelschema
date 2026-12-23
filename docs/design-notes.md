@@ -2114,5 +2114,19 @@ naming it anywhere is then an error, so an answered question cannot go on holdin
 finding it `settles` about its target, and when it was `decided`. The kinds are the checker's own names, not listed here.
 A different kind of finding about the same thing is still reported.
 
+**A command for every matching row (`forEach`).** One event sometimes means the same thing for many streams: a club closes,
+so each of its memberships ends. An automation answered an event with one command, so a model had to copy the list onto the
+stream that closes, a step per change. `forEach` names a read model the document already has and what must match.
+
+- *Whose rows.* Not the read model's: it lags, and may already be ahead when the event is tried again. The rows are what
+  that read model's events make by its own rules, up to the trigger, so every try sees the same ones.
+- *Only equality.* A date, a sum or any other rule belongs to the command that receives it, which can refuse. A filter
+  language here would be a second place for rules.
+- *Each command stands alone.* One refused does not stop the others, and nothing says when all are done.
+- *A row that comes later is not included.* Something joined after the trigger is the model's to settle.
+
+A scenario that shows it needs several commands and no single `when`, so it is a kind of its own, and lists every command: one
+too many fails as one too few does.
+
 **The coordinating document** gets notes, not questions: a placeholder system already stands for messages that are known
 in a system not written yet. When the messages themselves are not known, the question is in the model that waits.
