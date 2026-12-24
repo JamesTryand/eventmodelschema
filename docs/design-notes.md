@@ -2128,5 +2128,14 @@ stream that closes, a step per change. `forEach` names a read model the document
 A scenario that shows it needs several commands and no single `when`, so it is a kind of its own, and lists every command: one
 too many fails as one too few does.
 
+**Usable in a web address (`is: webName`, `is: notWebName`).** A name can be anything, and the address made from it can not. With
+no way to say so, a model took any text, used up what the buyer had paid for, and failed later at the web server.
+
+- *A named rule, not a pattern.* Regular expressions differ between languages (in .NET `$` also matches before a last line
+  break), so one document would behave differently in each. The rule is the same few lines everywhere, held to one example.
+- *With the refusals, not on the field.* Every refusal stays in one place, with the model's own words. The cost is a line in
+  each command that takes such a text.
+- *Unset is neither,* so "is it filled in" keeps its own message.
+
 **The coordinating document** gets notes, not questions: a placeholder system already stands for messages that are known
 in a system not written yet. When the messages themselves are not known, the question is in the model that waits.
