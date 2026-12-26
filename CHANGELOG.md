@@ -3,7 +3,7 @@
 Tracks `eventModelingSchemaVersion` releases of `schema/eventmodeling.schema.json`.
 See `docs/design-notes.md` for the full rationale behind each change.
 
-## Unreleased — 6.5.0: questions, notes that record a decision, and a command for every matching row; coordinating document 0.5.0: notes
+## 6.5.0 — questions, notes that record a decision, and a command for every matching row; coordinating document 0.5.0: notes
 
 Additive: every 6.4.x document is a 6.5.0 document, and every 0.4.0 coordinating document a 0.5.0 one.
 
