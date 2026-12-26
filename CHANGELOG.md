@@ -27,6 +27,7 @@ Additive: every 6.4.x document is a 6.5.0 document, and every 0.4.0 coordinating
 - `schema/README.md` gives the coordinating document's version as 0.4.0 (it said 0.3.0; 6.4.2 was tagged with it).
   The root README's 4.2.0 history line says 0.1.0 again, as it was then (an earlier fix here wrongly changed it).
 
+- **`newId` on a command's field:** the id of something the command makes, so nobody is asked for it.
 - **`is: webName` and `is: notWebName`** in a condition (`refuseWhen`, an outcome's `when`): whether a text can be one part
   of a web address. It can when it has 1 to 63 characters, only `a` to `z`, `0` to `9` and `-`, and neither starts nor ends
   with `-`. A field that is not set is neither. The field is text, and never personal data. Example:
