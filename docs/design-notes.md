@@ -2139,3 +2139,28 @@ no way to say so, a model took any text, used up what the buyer had paid for, an
 
 **The coordinating document** gets notes, not questions: a placeholder system already stands for messages that are known
 in a system not written yet. When the messages themselves are not known, the question is in the model that waits.
+
+## v6.6.0: a stream continued by another, its state brought forward
+
+**Problem.** A decision replays its whole stream, so a stream that never ends gets slower every year. Splitting it into
+years loses what the rules need from the year before: a balance, a limit, an owner. Copying that into the new year's
+first event goes wrong when the old year can still be corrected.
+
+**Two events, one word each.** The new stream's first event names the one it `continues`, and never changes: the log is
+only added to. Until the old stream is closed, a decision on the new one replays both, so a late correction counts at
+once. The event that closes the old stream says where its state goes (`carriesTo`), and the new stream starts from there.
+
+- *The state, not named fields.* What is brought forward is what the replay ended with, whole, so replay goes on as if it
+  had read both. It is kept at sequence 0 of the new stream, which nothing else may write, and it is no event of the
+  document: views and automations have had everything it stands for.
+- *A runtime keeps the way back.* Saved state is only as good as the rules that made it. The pointer is permanent and the
+  old stream is closed and kept, so a runtime whose rules have changed replays the old stream instead. The answer is the
+  same; only the speed differs.
+- *Opening is decided on the old stream's state,* so its rules hold: the owner of an account is who may continue it. A stream
+  is continued once.
+- *A closed stream refuses everything,* without a rule of the document's own. This is not `endsStream`, which says that the
+  thing itself no longer exists.
+- *When to close* is not said here. A day arriving is a message from outside, as any other (6.0.0).
+
+**A scenario says which stream.** Its given events were all the command's own stream's. `stream` names another, and each
+rule can then be shown to give the same answer before the closing and after it.
