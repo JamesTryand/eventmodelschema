@@ -33,7 +33,7 @@ that generates code/infrastructure from documents conforming to the schema.
 
 ## Status
 
-`eventModelingSchemaVersion` `6.0.0`. `CHANGELOG.md` lists every change since 1.0.0; the
+`eventModelingSchemaVersion` `6.7.0`. `CHANGELOG.md` lists every change since 1.0.0; the
 main additions are:
 
 - **2.x:** typed fields; `translation` removed; `aggregate` tagging; a multi-file
@@ -90,6 +90,8 @@ main additions are:
 - **6.0.0 (breaking):** the document names messages, never their sources: an ingress loses its verification and
   delivery id, `schedule`, delay cancellation and scenario `elapsed` are gone, and `outputs` names a message that
   leaves with nothing coming back. Sources are configured by surface tooling, which refers to the model by id.
+- **6.7.0:** `readModel.rowKeyField` may list several fields that name a row together, the read model's `idAttribute`
+  field holding their values joined.
 
 A companion lint tool remains future work. Validation here is structural only — see
 `schema/README.md` for exactly what that means and what's deliberately left to a
