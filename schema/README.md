@@ -127,7 +127,7 @@ document per run; two views that give one edge id two different links or transla
 ## Versioning
 
 `eventModelingSchemaVersion` in each document is a semver string; current is
-`"6.6.0"`. Bump the major for a breaking change (one that could invalidate
+`"6.7.0"`. Bump the major for a breaking change (one that could invalidate
 existing documents), the minor for an additive one — see `../CHANGELOG.md` for
 what changed at each version.
 

@@ -2164,3 +2164,23 @@ once. The event that closes the old stream says where its state goes (`carriesTo
 
 **A scenario says which stream.** Its given events were all the command's own stream's. `stream` names another, and each
 rule can then be shown to give the same answer before the closing and after it.
+
+## v6.7.0: a row named by several fields
+
+**Problem.** `rowKeyField` (3.14.0) names a row by one field of its events. In a read model that gathers many streams' things,
+that field is often only unique within its stream: two members list the same book. Named by the book alone, they share a row, and one
+member taking the book off their list takes it off the other's. Where the ids are unique, the same hole is open to anyone who sends
+another's id in a command of their own: the command is about their own stream, and is accepted.
+
+**The same field, a list.** `rowKeyField` may list several fields, and a row is then named by all of them. Listing the stream's own id
+among them keeps every stream to its own rows.
+
+- *Joined, not several columns.* A row still has one key, in the read model's `idAttribute` field, so a query, a screen and a store name a
+  row as before. The parts stay ordinary fields to filter by.
+- *Joined as a target id is* (coordinating document 0.4.0), so two different sets of values never make one key.
+- *No event carries the joined field.* It is made by the read model, so a generator refuses a read model that marks none, or marks one of
+  the parts.
+- *Not with `count`, `sum` or `groupBy`.* Those find a row by one field of an event, and nothing says yet how one would name
+  several. A generator refuses it.
+
+**Compatibility.** A string means what it meant. A list of one is not allowed: it would be a second way to say the same.
