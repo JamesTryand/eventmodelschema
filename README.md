@@ -112,3 +112,7 @@ schema and refuses a document it doesn't satisfy:
 Documents are authored with the `eventmodeling` skill in
 **[cqrs-skills](https://github.com/jamestryand/cqrs-skills)**, which runs the method with a person and ends in a
 document of this schema. There is no separate authoring GUI.
+
+## License
+
+MIT (see `LICENSE`).
