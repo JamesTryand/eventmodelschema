@@ -2221,4 +2221,5 @@ a thing that happened, so it has to be said, and JSON already has a word for it.
 - *Scenarios are read as before.* In a `then`, null still means the event field is unset, left out or null (6.4.1).
 
 **Compatibility.** No shape changes. A generator that wrote null for what nobody gave has events saying "cleared" where the command said
-nothing. They keep that meaning, which is how that generator read them; it starts to leave such fields out.
+nothing. They keep that meaning, which is how that generator read them; it starts to leave such fields out. One did not read them
+so: pocketcqrs's Go target, beside personal data, recorded null and skipped it when reading, so its changelog says what to look for first.
