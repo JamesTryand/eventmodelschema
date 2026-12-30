@@ -2223,3 +2223,18 @@ a thing that happened, so it has to be said, and JSON already has a word for it.
 **Compatibility.** No shape changes. A generator that wrote null for what nobody gave has events saying "cleared" where the command said
 nothing. They keep that meaning, which is how that generator read them; it starts to leave such fields out. One did not read them
 so: pocketcqrs's Go target, beside personal data, recorded null and skipped it when reading, so its changelog says what to look for first.
+
+## v6.10.0: a shared row says why, and a scenario says cleared or left out
+
+**Problem.** A read model's rows may be named by a field of the event. When that leaves out the id of the record the event is on, a second
+record carrying the same value writes over the first one's row, and every scenario of one record passes. The same shape is also right:
+an entry put right from the year after stays one row only because the row leaves the year out. A document could not say which it meant.
+
+**It says why.** `rowsSharedBecause` is a sentence, not a flag: whoever writes it has to have thought of the second record, and whoever reads it can
+tell if the reason still holds. A generator refuses silence, in a document of 6.10.0 or later. An older one was written before anybody was
+asked, so it gets a warning and still generates.
+
+**Cleared or left out.** 6.9.0 made the two mean different things, and a scenario's null still covered both. `unset` says which. Null keeps its
+meaning, as older scenarios rely on it. A row can't tell the two apart, so a view's result has no `unset`.
+
+**The order of slices** is how a story is drawn, never what it means. `chained-automations.json` draws one automation before the one it follows.
