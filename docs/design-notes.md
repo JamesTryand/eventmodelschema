@@ -2184,3 +2184,23 @@ among them keeps every stream to its own rows.
   several. A generator refuses it.
 
 **Compatibility.** A string means what it meant. A list of one is not allowed: it would be a second way to say the same.
+
+## v6.8.0: a number counted up or down
+
+**Problem.** A rule could compare a number its aggregate keeps, and copy it (6.4.0), but never change it. So an aggregate could not
+keep a count: how many a customer has left, how many are waiting. Each such decision was written by hand, which is one line of
+arithmetic that takes the whole event out of the model.
+
+**So many more, so many fewer.** Where `set` copies a state field it may add `plus` or `minus`, with a whole amount written in the
+document. The event carries the result, so a replay adds nothing up and gives the same answer always. Two commands at once are
+safe as any two are: the second is decided again on what the first left.
+
+- *Of the state only.* `{"command": name, "plus": 1}` would work out a value from what the caller sent, which the caller can send.
+- *An amount, not a field.* Adding one field to another is a sum, and the next step is an expression. This is for counting.
+- *Never set counts as 0, here only.* The first of anything is one more than none. A condition still tells unset from 0, as every
+  earlier document relies on; a rule that means both says both.
+- *Nothing stops at 0.* A rule that may not go below it refuses first, in the document's own words.
+- *A count is not a memory of what was counted.* An aggregate that must know the same thing is not counted twice, or which one is
+  given back, needs a stream for each, and counts from their events.
+
+**Compatibility.** Additive. A generator older than 6.8.0 refuses the new keys, since it reads `set` strictly.
