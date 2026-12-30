@@ -2204,3 +2204,21 @@ safe as any two are: the second is decided again on what the first left.
   given back, needs a stream for each, and counts from their events.
 
 **Compatibility.** Additive. A generator older than 6.8.0 refuses the new keys, since it reads `set` strictly.
+
+## v6.9.0: what an event leaves out stays as it was
+
+**Problem.** The schema said a field could be left out and never what that meant for what the aggregate already held. One generator
+kept the value and another cleared it, so the same document gave two answers: an item moved to another shelf forgot how many were left,
+and the next one sold was counted from nothing.
+
+**Left out is no change; null clears.** An event says what happened. What it does not mention, it does not change. Clearing something is
+a thing that happened, so it has to be said, and JSON already has a word for it.
+
+- *A command says it the same way.* A field it leaves out is left out of the event. So a form that sends only what changed is safe, and
+  one that clears a field sends null.
+- *Only the command clears.* A copy of a state field with no value leaves the event field out, whether it was never set or was cleared:
+  a value the aggregate does not hold is nothing to say.
+- *Scenarios are read as before.* In a `then`, null still means the event field is unset, left out or null (6.4.1).
+
+**Compatibility.** No shape changes. A generator that wrote null for what nobody gave has events saying "cleared" where the command said
+nothing. They keep that meaning, which is how that generator read them; it starts to leave such fields out.
